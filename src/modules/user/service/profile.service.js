@@ -591,6 +591,7 @@ export const deleteFcmToken = asyncHandelr(async (req, res) => {
 
 
 import twilio from "twilio";
+import { generatetoken } from "../../../utlis/security/Token.security.js";
 
 const client = twilio(
     process.env.TWILIO_ACCOUNT_SID,
@@ -631,32 +632,294 @@ export const sendOtpController = async (req, res, next) => {
 };
 
 
-export const verifyOtpController = async (req, res, next) => {
-    const { phone, otp } = req.body;
+// export const verifyOtpController = async (req, res, next) => {
+//     const { phone, otp } = req.body;
 
-    if (!phone || !otp) return next(new Error("Phone and OTP are required"));
+//     if (!phone || !otp) return next(new Error("Phone and OTP are required"));
 
-    const savedOtp = req.app.locals[phone];
+//     const savedOtp = req.app.locals[phone];
 
-    if (!savedOtp) {
-        return next(new Error("OTP expired or not sent"));
+//     if (!savedOtp) {
+//         return next(new Error("OTP expired or not sent"));
+//     }
+
+//     if (String(savedOtp) !== String(otp)) {
+//         return next(new Error("Invalid OTP"));
+//     }
+
+//     // نجاح
+//     delete req.app.locals[phone]; // امسح الكود
+
+//     res.status(200).json({
+//         success: true,
+//         message: "Phone verified successfully"
+//     });
+// };
+
+
+
+
+export const signupForuser = async (req, res, next) => {
+    const { phone } = req.body;
+
+    if (!phone) {
+        return next(new Error("رقم الهاتف مطلوب", { cause: 400 }));
     }
 
-    if (String(savedOtp) !== String(otp)) {
-        return next(new Error("Invalid OTP"));
-    }
+    const otp = Math.floor(1000 + Math.random() * 9000);
 
-    // نجاح
-    delete req.app.locals[phone]; // امسح الكود
+    req.app.locals[phone] = {
+        otp,
+        expiresAt: Date.now() + 2 * 60 * 1000 // 2 دقائق
+    };
+
+    await sendOTP(phone, otp);
 
     res.status(200).json({
         success: true,
-        message: "Phone verified successfully"
+        message: "تم إرسال كود التحقق"
     });
 };
 
 
 
+export const signupForprovider = async (req, res, next) => {
+    const { phone } = req.body;
+
+    if (!phone) {
+        return next(new Error("رقم الهاتف مطلوب", { cause: 400 }));
+    }
+
+    const otp = Math.floor(1000 + Math.random() * 9000);
+
+    req.app.locals[phone] = {
+        otp,
+        expiresAt: Date.now() + 2 * 60 * 1000 // 2 دقائق
+    };
+
+    await sendOTP(phone, otp);
+
+    res.status(200).json({
+        success: true,
+        message: "تم إرسال كود التحقق"
+    });
+};
+
+
+
+
+
+
+// export const verifyOtpController = asyncHandelr(async (req, res, next) => {
+//     const { phone, otp } = req.body;
+
+//     if (!phone || !otp) {
+//         return next(new Error("رقم الهاتف والكود مطلوبين", { cause: 400 }));
+//     }
+
+//     const saved = req.app.locals[phone];
+
+//     if (!saved || saved.expiresAt < Date.now()) {
+//         return next(new Error("انتهت صلاحية الكود", { cause: 400 }));
+//     }
+
+//     if (String(saved.otp) !== String(otp)) {
+//         return next(new Error("كود غير صحيح", { cause: 400 }));
+//     }
+
+//     // ✅ امسح الـ OTP
+//     delete req.app.locals[phone];
+
+//     let user = await Usermodel.findOne({ phone });
+
+//     let isNewUser = false;
+
+//     // 🔹 مستخدم جديد تمامًا
+//     if (!user) {
+//         user = await Usermodel.create({
+//             phone,
+//             isConfirmed: true,
+//             accountType: "User"
+//         });
+//         isNewUser = true;
+//     }
+//     // 🔹 مستخدم موجود لكن لم يؤكد من قبل
+//     else if (user.isConfirmed === false) {
+//         user.isConfirmed = true;
+//         await user.save();
+//         isNewUser = true;
+//     }
+//     // 🔹 مستخدم قديم ومؤكد
+//     else {
+//         isNewUser = false;
+//     }
+
+//     const accessToken = generatetoken({
+//         payload: { id: user._id }
+//     });
+
+//     const refreshToken = generatetoken({
+//         payload: { id: user._id },
+//         expiresIn: "365d"
+//     });
+
+//     res.status(200).json({
+//         success: true,
+//         message: "تم التحقق بنجاح",
+//         isNewUser,
+//         accessToken,
+//         refreshToken,
+//         userId: user._id
+//     });
+// });
+
+
+
+
+export const verifyOtpController = asyncHandelr(async (req, res, next) => {
+    const { phone, otp } = req.body;
+
+    if (!phone || !otp) {
+        return next(new Error("رقم الهاتف والكود مطلوبين", { cause: 400 }));
+    }
+
+    // ✅ OTP ثابت مؤقت = 1234
+    if (String(otp) !== "1234") {
+        return next(new Error("كود غير صحيح", { cause: 400 }));
+    }
+
+    let user = await Usermodel.findOne({ phone });
+
+    let isNewUser = false;
+
+    // 🔹 مستخدم جديد تمامًا
+    if (!user) {
+        user = await Usermodel.create({
+            phone,
+            isConfirmed: true,
+            accountType: "User"
+        });
+        isNewUser = true;
+    }
+    // 🔹 مستخدم موجود لكن لم يؤكد
+    else if (user.isConfirmed === false) {
+        user.isConfirmed = true;
+        await user.save();
+        isNewUser = true;
+    }
+    // 🔹 مستخدم قديم
+    else {
+        isNewUser = false;
+    }
+
+    const accessToken = generatetoken({
+        payload: { id: user._id }
+    });
+
+    const refreshToken = generatetoken({
+        payload: { id: user._id },
+        expiresIn: "365d"
+    });
+
+    res.status(200).json({
+        success: true,
+        message: "تم التحقق بنجاح",
+        isNewUser,
+        accessToken,
+        refreshToken,
+    
+    });
+});
+
+
+
+
+
+export const completeProfile = asyncHandelr(async (req, res, next) => {
+    const userId = req.user.id;
+
+    const {
+        fullName,
+        email,
+        accountType,
+        address,       // نص العنوان
+   
+        latitude,
+        longitude
+    } = req.body;
+
+    if (!fullName || !address || !latitude || !longitude) {
+        return next(new Error("البيانات غير مكتملة", { cause: 400 }));
+    }
+
+    const user = await Usermodel.findByIdAndUpdate(
+        userId,
+        {
+            fullName,
+            email,
+            accountType: "User", // ✅ ثابت User
+            address: {
+                fullAddress: address,
+            
+            },
+            location: {
+                latitude,
+                longitude
+            }
+        },
+        { new: true }
+    );
+
+    res.status(200).json({
+        success: true,
+        message: "تم استكمال البيانات بنجاح",
+        user
+    });
+});
+
+
+
+// export const completeProfileProvider = asyncHandelr(async (req, res, next) => {
+//     const userId = req.user.id;
+
+//     const {
+//         fullName,
+//         email,
+//         accountType,
+//         address,       // نص العنوان
+
+//         latitude,
+//         longitude
+//     } = req.body;
+
+//     if (!fullName || !address || !latitude || !longitude) {
+//         return next(new Error("البيانات غير مكتملة", { cause: 400 }));
+//     }
+
+//     const user = await Usermodel.findByIdAndUpdate(
+//         userId,
+//         {
+//             fullName,
+//             email,
+//             accountType: "ServiceProvider", // ✅ ثابت User
+//             address: {
+//                 fullAddress: address,
+
+//             },
+//             location: {
+//                 latitude,
+//                 longitude
+//             }
+//         },
+//         { new: true }
+//     );
+
+//     res.status(200).json({
+//         success: true,
+//         message: "تم استكمال البيانات بنجاح",
+//         user
+//     });
+// });
 
 
 

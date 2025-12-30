@@ -731,6 +731,8 @@ import { Complaint } from "../../../DB/models/complaintSchema.js";
 import { Withdraw } from "../../../DB/models/withdrawSchema.js";
 import { ComplaintModell } from "../../../DB/models/complaintSchemaaaaa.js";
 import { NotificationModel } from "../../../DB/models/notification.model.js";
+import { SubCategoryModel } from "../../../DB/models/subCategorySchema.js";
+import { MainCategoryModel } from "../../../DB/models/mainCategorySchema.js";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET);
 
@@ -5271,3 +5273,618 @@ export const getCompletedOrders = asyncHandelr(async (req, res) => {
 
 
 
+
+
+export const createSubCategory = asyncHandelr(async (req, res, next) => {
+    let { name, description, mainCategory } = req.body;
+
+    const trimLang = (obj) => ({
+        en: obj?.en?.trim(),
+        ar: obj?.ar?.trim()
+    });
+
+    name = trimLang(name);
+    description = trimLang(description);
+
+    if (!mainCategory) {
+        return next(new Error("يجب تحديد المجموعة الرئيسية", { cause: 400 }));
+    }
+
+    const parent = await MainCategoryModel.findById(mainCategory);
+    if (!parent) {
+        return next(new Error("المجموعة الرئيسية غير موجودة", { cause: 404 }));
+    }
+
+    // 📷 رفع الصورة
+    let uploadedImage = null;
+    if (req.file) {
+        const uploaded = await cloud.uploader.upload(req.file.path, {
+            folder: "categories/sub"
+        });
+
+        uploadedImage = {
+            secure_url: uploaded.secure_url,
+            public_id: uploaded.public_id
+        };
+    }
+
+    const subCategory = await SubCategoryModel.create({
+        name,
+        description,
+        image: uploadedImage,
+        mainCategory,
+        createdBy: req.user._id
+    });
+
+    return res.status(201).json({
+        message: "تم إنشاء المجموعة الفرعية بنجاح",
+        data: subCategory
+    });
+});
+
+
+
+export const updateSubCategory = asyncHandelr(async (req, res, next) => {
+    const { id } = req.params;
+    let { name, description, mainCategory } = req.body;
+
+    // 🧹 تنظيف النصوص
+    const trimLang = (obj) => ({
+        en: obj?.en?.trim() || undefined,
+        ar: obj?.ar?.trim() || undefined
+    });
+
+    if (name) name = trimLang(name);
+    if (description) description = trimLang(description);
+
+    if (name && (!name.en || !name.ar)) {
+        return next(new Error("الاسم يجب أن يحتوي على العربي والإنجليزي", { cause: 400 }));
+    }
+    if (description && (!description.en || !description.ar)) {
+        return next(new Error("الوصف يجب أن يحتوي على العربي والإنجليزي", { cause: 400 }));
+    }
+
+    // التحقق من وجود المجموعة الفرعية
+    const subCategory = await SubCategoryModel.findById(id);
+    if (!subCategory) {
+        return next(new Error("المجموعة الفرعية غير موجودة", { cause: 404 }));
+    }
+
+    // اختياري: التحقق من الصلاحية
+    // if (subCategory.createdBy.toString() !== req.user._id.toString()) {
+    //     return next(new Error("غير مصرح لك بتحديث هذه المجموعة", { cause: 403 }));
+    // }
+
+    // إذا تم تغيير المجموعة الرئيسية، تحقق من وجودها
+    if (mainCategory) {
+        const parent = await MainCategoryModel.findById(mainCategory);
+        if (!parent) {
+            return next(new Error("المجموعة الرئيسية المحددة غير موجودة", { cause: 404 }));
+        }
+    }
+
+    let uploadedImage = subCategory.image;
+
+    if (req.file) {
+        if (subCategory.image?.public_id) {
+            await cloud.uploader.destroy(subCategory.image.public_id);
+        }
+
+        const uploaded = await cloud.uploader.upload(req.file.path, {
+            folder: "categories/sub"
+        });
+
+        uploadedImage = {
+            secure_url: uploaded.secure_url,
+            public_id: uploaded.public_id
+        };
+    }
+
+    const updatedSubCategory = await SubCategoryModel.findByIdAndUpdate(
+        id,
+        {
+            ...(name && { name }),
+            ...(description && { description }),
+            ...(mainCategory && { mainCategory }),
+            ...(req.file && { image: uploadedImage })
+        },
+        { new: true }
+    )
+        .populate({
+            path: "mainCategory",
+            select: "name"
+        });
+
+    return res.status(200).json({
+        message: "تم تحديث المجموعة الفرعية بنجاح",
+        data: updatedSubCategory
+    });
+});
+
+
+export const createMainCategory = asyncHandelr(async (req, res, next) => {
+    let { name, description } = req.body;
+
+    // 🧹 تنظيف النصوص
+    const trimLang = (obj) => ({
+        en: obj?.en?.trim(),
+        ar: obj?.ar?.trim()
+    });
+
+    name = trimLang(name);
+    description = trimLang(description);
+
+    if (!name?.en || !name?.ar || !description?.en || !description?.ar) {
+        return next(new Error("الاسم والوصف مطلوبين بالعربي والإنجليزي", { cause: 400 }));
+    }
+
+    // 📷 رفع الصورة
+    let uploadedImage = null;
+    if (req.file) {
+        const uploaded = await cloud.uploader.upload(req.file.path, {
+            folder: "categories/main"
+        });
+
+        uploadedImage = {
+            secure_url: uploaded.secure_url,
+            public_id: uploaded.public_id
+        };
+    }
+
+    const category = await MainCategoryModel.create({
+        name,
+        description,
+        image: uploadedImage,
+        createdBy: req.user._id
+    });
+
+    return res.status(201).json({
+        message: "تم إنشاء المجموعة الرئيسية بنجاح",
+        data: category
+    });
+});
+
+
+export const updateMainCategory = asyncHandelr(async (req, res, next) => {
+    const { id } = req.params; // أو req.body.id إذا مررته في body
+    let { name, description } = req.body;
+
+    // 🧹 تنظيف النصوص
+    const trimLang = (obj) => ({
+        en: obj?.en?.trim() || undefined,
+        ar: obj?.ar?.trim() || undefined
+    });
+
+    if (name) name = trimLang(name);
+    if (description) description = trimLang(description);
+
+    // التحقق إذا كان هناك اسم أو وصف جديد، يجب أن يكون كامل (en + ar)
+    if (name && (!name.en || !name.ar)) {
+        return next(new Error("الاسم يجب أن يحتوي على العربي والإنجليزي", { cause: 400 }));
+    }
+    if (description && (!description.en || !description.ar)) {
+        return next(new Error("الوصف يجب أن يحتوي على العربي والإنجليزي", { cause: 400 }));
+    }
+
+    // البحث عن المجموعة الرئيسية
+    const category = await MainCategoryModel.findById(id);
+    if (!category) {
+        return next(new Error("المجموعة الرئيسية غير موجودة", { cause: 404 }));
+    }
+
+    // اختياري: التحقق من أن المستخدم هو من أنشأها
+    // if (category.createdBy.toString() !== req.user._id.toString()) {
+    //     return next(new Error("غير مصرح لك بتحديث هذه المجموعة", { cause: 403 }));
+    // }
+
+    let uploadedImage = category.image; // الاحتفاظ بالصورة القديمة إذا لم يتم رفع جديدة
+
+    // 📷 إذا تم رفع صورة جديدة
+    if (req.file) {
+        // حذف الصورة القديمة من Cloudinary إذا كانت موجودة
+        if (category.image?.public_id) {
+            await cloud.uploader.destroy(category.image.public_id);
+        }
+
+        const uploaded = await cloud.uploader.upload(req.file.path, {
+            folder: "categories/main"
+        });
+
+        uploadedImage = {
+            secure_url: uploaded.secure_url,
+            public_id: uploaded.public_id
+        };
+    }
+
+    // تحديث الحقول فقط إذا تم إرسالها
+    const updatedCategory = await MainCategoryModel.findByIdAndUpdate(
+        id,
+        {
+            ...(name && { name }),
+            ...(description && { description }),
+            ...(req.file && { image: uploadedImage })
+        },
+        { new: true } // لإرجاع النسخة المحدثة
+    );
+
+    return res.status(200).json({
+        message: "تم تحديث المجموعة الرئيسية بنجاح",
+        data: updatedCategory
+    });
+});
+
+export const completeProfileProvider = asyncHandelr(async (req, res, next) => {
+    const userId = req.user._id;
+
+    const {
+        fullName,
+        email,
+        providerType,     // "individual" أو "company"
+        businessName,
+        address,
+        latitude,
+        longitude
+    } = req.body;
+
+    // التحقق من الحقول الأساسية
+    if (!fullName || !address || !latitude || !longitude || !providerType) {
+        return next(new Error("البيانات الأساسية غير مكتملة: الاسم، العنوان، الموقع، نوع مقدم الخدمة مطلوبة", { cause: 400 }));
+    }
+
+    if (!["individual", "company"].includes(providerType)) {
+        return next(new Error("نوع مقدم الخدمة يجب أن يكون individual أو company", { cause: 400 }));
+    }
+
+    if (providerType === "company" && !businessName?.trim()) {
+        return next(new Error("اسم الشركة مطلوب عند اختيار نوع 'company'", { cause: 400 }));
+    }
+
+    // رفع الملفات من req.files (بعد استخدام .fields())
+    let personalIdentity = null;
+    let businessRegister = null;
+
+    // رفع الهوية الشخصية (صورة فقط)
+    if (req.files?.personalIdentity?.[0]) {
+        const file = req.files.personalIdentity[0];
+        const uploaded = await cloud.uploader.upload(file.path, {
+            folder: "providers/identity",
+            resource_type: "image"
+        });
+        personalIdentity = {
+            secure_url: uploaded.secure_url,
+            public_id: uploaded.public_id
+        };
+    }
+
+    // رفع السجل التجاري (PDF أو صورة)
+    if (req.files?.businessRegister?.[0]) {
+        const file = req.files.businessRegister[0];
+        const uploaded = await cloud.uploader.upload(file.path, {
+            folder: "providers/register",
+            resource_type: "auto" // مهم جدًا لدعم PDF
+        });
+        businessRegister = {
+            secure_url: uploaded.secure_url,
+            public_id: uploaded.public_id
+        };
+    }
+
+    // التحقق من الملفات المطلوبة حسب النوع
+    if (providerType === "individual") {
+        if (!personalIdentity) {
+            return next(new Error("صورة الهوية الشخصية مطلوبة للأفراد", { cause: 400 }));
+        }
+        // السجل التجاري اختياري للأفراد
+    }
+
+    if (providerType === "company") {
+        if (!personalIdentity) {
+            return next(new Error("صورة الهوية الشخصية مطلوبة حتى للشركات", { cause: 400 }));
+        }
+        if (!businessRegister) {
+            return next(new Error("السجل التجاري مطلوب للشركات", { cause: 400 }));
+        }
+    }
+
+    // تحديث بيانات المستخدم
+    const updatedUser = await Usermodel.findByIdAndUpdate(
+        userId,
+        {
+            fullName: fullName.trim(),
+            ...(email && { email: email.trim() }),
+            accountType: "ServiceProvider",
+            lan: "en",
+            providerType,
+            ...(businessName && { businessName: businessName.trim() }),
+            address: {
+                fullAddress: address.trim()
+            },
+            location: {
+                latitude: parseFloat(latitude),
+                longitude: parseFloat(longitude)
+            },
+            personalIdentity,
+            businessRegister,
+            profileCompleted: true // علامة إن البروفايل خلص
+        },
+        { new: true, runValidators: true }
+    ).select("-password");
+
+    return res.status(200).json({
+        success: true,
+        message: "تم استكمال بيانات مقدم الخدمة بنجاح",
+        user: updatedUser
+    });
+});
+
+
+export const verifyOtpControllerProvider = asyncHandelr(async (req, res, next) => {
+    const { phone, otp } = req.body;
+
+    if (!phone || !otp) {
+        return next(new Error("رقم الهاتف والكود مطلوبين", { cause: 400 }));
+    }
+
+    // ✅ OTP ثابت مؤقت = 1234
+    if (String(otp) !== "1234") {
+        return next(new Error("كود غير صحيح", { cause: 400 }));
+    }
+
+    let user = await Usermodel.findOne({ phone });
+
+    let isNewUser = false;
+
+    // 🔹 مستخدم جديد تمامًا
+    if (!user) {
+        user = await Usermodel.create({
+            phone,
+            isConfirmed: true,
+            accountType: "ServiceProvider"
+        });
+        isNewUser = true;
+    }
+    // 🔹 مستخدم موجود لكن لم يؤكد
+    else if (user.isConfirmed === false) {
+        user.isConfirmed = true;
+        await user.save();
+        isNewUser = true;
+    }
+    // 🔹 مستخدم قديم
+    else {
+        isNewUser = false;
+    }
+
+    const accessToken = generatetoken({
+        payload: { id: user._id }
+    });
+
+    const refreshToken = generatetoken({
+        payload: { id: user._id },
+        expiresIn: "365d"
+    });
+
+    res.status(200).json({
+        success: true,
+        message: "تم التحقق بنجاح",
+        isNewUser,
+        accessToken,
+        refreshToken,
+    
+    });
+});
+
+
+export const getProviderProfile = asyncHandelr(async (req, res, next) => {
+    const userId = req.user._id; // المستخدم المسجل دخول حاليًا
+
+    // جلب البيانات مع اختيار الحقول اللي نحتاجها بس
+    const user = await Usermodel.findById(userId)
+        .select(`
+            fullName
+            email
+            accountType
+            providerType
+            lan
+            businessName
+            address.fullAddress
+            location
+            personalIdentity.secure_url
+            businessRegister.secure_url
+            profileCompleted
+            createdAt
+            updatedAt
+            _id
+        `)
+        .lean(); // عشان نرجع object عادي مش document (أسرع وأنظف)
+
+    // لو المستخدم مش موجود (نادر جدًا بس للأمان)
+    if (!user) {
+        return next(new Error("المستخدم غير موجود", { cause: 404 }));
+    }
+
+    // لو هو مش ServiceProvider → رفض (اختياري حسب احتياجك)
+    if (user.accountType !== "ServiceProvider") {
+        return next(new Error("غير مصرح لك بالوصول إلى هذه البيانات", { cause: 403 }));
+    }
+
+    // تنظيف الـ response: نرجع البيانات اللي موجودة فعلاً بس
+    const profile = {
+        fullName: user.fullName || null,
+        _id: user._id || null,
+        lan: user.lan || null,
+        email: user.email || null,
+        providerType: user.providerType || null,
+        businessName: user.businessName || null,
+        address: user.address?.fullAddress || null,
+        accountType: user.address?.accountType || null,
+        location: user.location ? {
+            latitude: user.location.latitude,
+            longitude: user.location.longitude
+        } : null,
+        personalIdentity: user.personalIdentity?.secure_url || null,
+        businessRegister: user.businessRegister?.secure_url || null,
+        // profileCompleted: user.profileCompleted || false,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt
+    };
+
+    return res.status(200).json({
+        success: true,
+        message: "تم جلب بيانات البروفايل بنجاح",
+        profile
+    });
+});
+
+
+
+export const getCategories = asyncHandelr(async (req, res, next) => {
+    const { page = 1, limit = 10, mainCategory } = req.query;
+
+    const pageNum = parseInt(page, 10);
+    const limitNum = parseInt(limit, 10);
+    const skip = (pageNum - 1) * limitNum;
+
+    // إذا تم تمرير mainCategory → جلب المجموعات الفرعية التابعة له فقط
+    if (mainCategory) {
+        // التحقق من وجود المجموعة الرئيسية
+        const parent = await MainCategoryModel.findById(mainCategory);
+        if (!parent) {
+            return next(new Error("المجموعة الرئيسية غير موجودة", { cause: 404 }));
+        }
+
+        // جلب المجموعات الفرعية مع Pagination
+        const subCategories = await SubCategoryModel.find({ mainCategory })
+            .skip(skip)
+            .limit(limitNum)
+            .sort({ createdAt: -1 })
+            .populate({
+                path: "createdBy",
+                select: "name email"
+            })
+            .populate({
+                path: "mainCategory",
+                select: "name"
+            });
+
+        const total = await SubCategoryModel.countDocuments({ mainCategory });
+
+        return res.status(200).json({
+            message: "تم جلب المجموعات الفرعية بنجاح",
+            pagination: {
+                currentPage: pageNum,
+                totalPages: Math.ceil(total / limitNum),
+                totalItems: total,
+                hasNext: pageNum < Math.ceil(total / limitNum),
+                hasPrev: pageNum > 1
+            },
+            parentCategory: {
+                _id: parent._id,
+                name: parent.name
+            },
+            data: subCategories
+        });
+    }
+
+    // إذا لم يتم تمرير mainCategory → جلب كل المجموعات الرئيسية مع عدد الفرعيات (اختياري)
+    const mainCategories = await MainCategoryModel.find({})
+        .skip(skip)
+        .limit(limitNum)
+        .sort({ createdAt: -1 })
+        .populate({
+            path: "createdBy",
+            select: "fullName phone"
+        });
+
+    // إضافة عدد المجموعات الفرعية لكل مجموعة رئيسية (مفيد جدًا في الواجهة)
+    const categoriesWithSubCount = await Promise.all(
+        mainCategories.map(async (cat) => {
+            const subCount = await SubCategoryModel.countDocuments({ mainCategory: cat._id });
+            return {
+                ...cat.toObject(),
+                subCategoriesCount: subCount
+            };
+        })
+    );
+
+    const total = await MainCategoryModel.countDocuments();
+
+    return res.status(200).json({
+        message: "تم جلب المجموعات الرئيسية بنجاح",
+        pagination: {
+            currentPage: pageNum,
+            totalPages: Math.ceil(total / limitNum),
+            totalItems: total,
+            hasNext: pageNum < Math.ceil(total / limitNum),
+            hasPrev: pageNum > 1
+        },
+        data: categoriesWithSubCount
+    });
+});
+
+
+
+export const deleteMainCategory = asyncHandelr(async (req, res, next) => {
+    const { id } = req.params;
+
+    // البحث عن المجموعة الرئيسية
+    const category = await MainCategoryModel.findById(id);
+    if (!category) {
+        return next(new Error("المجموعة الرئيسية غير موجودة", { cause: 404 }));
+    }
+
+    // اختياري: تحقق من الصلاحية (من أنشأها فقط يحذفها)
+    // if (category.createdBy.toString() !== req.user._id.toString()) {
+    //     return next(new Error("غير مصرح لك بحذف هذه المجموعة", { cause: 403 }));
+    // }
+
+    // التحقق من وجود مجموعات فرعية تابعة
+    const subCategoriesCount = await SubCategoryModel.countDocuments({ mainCategory: id });
+
+    if (subCategoriesCount > 0) {
+        return next(new Error(
+            `لا يمكن حذف المجموعة الرئيسية لأن لديها ${subCategoriesCount} مجموعة فرعية تابعة. احذف المجموعات الفرعية أولاً.`,
+            { cause: 400 }
+        ));
+    }
+
+    // حذف الصورة من Cloudinary إذا كانت موجودة
+    if (category.image?.public_id) {
+        await cloud.uploader.destroy(category.image.public_id);
+    }
+
+    // حذف نهائي من قاعدة البيانات
+    await MainCategoryModel.findByIdAndDelete(id);
+
+    return res.status(200).json({
+        message: "تم حذف المجموعة الرئيسية نهائيًا بنجاح"
+    });
+});
+
+
+
+export const deleteSubCategory = asyncHandelr(async (req, res, next) => {
+    const { id } = req.params;
+
+    // البحث عن المجموعة الفرعية
+    const subCategory = await SubCategoryModel.findById(id);
+    if (!subCategory) {
+        return next(new Error("المجموعة الفرعية غير موجودة", { cause: 404 }));
+    }
+
+    // اختياري: تحقق من الصلاحية
+    // if (subCategory.createdBy.toString() !== req.user._id.toString()) {
+    //     return next(new Error("غير مصرح لك بحذف هذه المجموعة", { cause: 403 }));
+    // }
+
+    // حذف الصورة من Cloudinary إذا كانت موجودة
+    if (subCategory.image?.public_id) {
+        await cloud.uploader.destroy(subCategory.image.public_id);
+    }
+
+    // حذف نهائي من قاعدة البيانات
+    await SubCategoryModel.findByIdAndDelete(id);
+
+    return res.status(200).json({
+        message: "تم حذف المجموعة الفرعية نهائيًا بنجاح"
+    });
+});

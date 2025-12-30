@@ -2,7 +2,7 @@ import { Router } from "express";
 import * as validators from "../user/user.validation.js"
 import { validation } from "../../middlewere/validation.middlewere.js";
 import { authentication, authorization } from "../../middlewere/authontcation.middlewere.js";
-import { coverimages, Getloginuseraccount, updateimage, updatepassword, Updateuseraccount, Getprofiledata, deleteProfileImage, deleteCoverImage, adduser, getprofile, getAllUsers, getAllMessages, createMessage, addToFavorite, removeFromFavorite, getUserFavorites, savetoken, deleteFcmToken, sendOtpController, verifyOtpController, getAllNormalUsers, getAllProviders } from "./service/profile.service.js";
+import { coverimages, Getloginuseraccount, updateimage, updatepassword, Updateuseraccount, Getprofiledata, deleteProfileImage, deleteCoverImage, adduser, getprofile, getAllUsers, getAllMessages, createMessage, addToFavorite, removeFromFavorite, getUserFavorites, savetoken, deleteFcmToken, sendOtpController, verifyOtpController, getAllNormalUsers, getAllProviders, signupForuser, completeProfile, signupForprovider } from "./service/profile.service.js";
 import { fileValidationTypes, uploadCloudFile } from "../../utlis/multer/cloud.multer.js";
 
 const router = Router()
@@ -19,10 +19,16 @@ router.post("/sendOtpController", sendOtpController)
 
 router.post("/verifyOtpController", verifyOtpController)
 
+router.post("/signupForuser", signupForuser)
+
+router.post("/signupForprovider", signupForprovider)
+
 router.get("/getAllMessages", getAllMessages)
 router.post("/createMessage", createMessage)
 router.post("/savetoken", savetoken)
 router.post("/addToFavorite", authentication(), addToFavorite)
+router.post("/completeProfile", authentication(), completeProfile)
+
 router.delete("/removeFromFavorite", authentication(), removeFromFavorite)
 
 router.get("/getUserFavorites", authentication(), getUserFavorites)

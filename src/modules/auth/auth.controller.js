@@ -2,7 +2,7 @@ import { Router } from "express";
 import { validation } from "../../middlewere/validation.middlewere.js";
 import  * as validators from "../auth/auth.validate.js"
 import { addAuthorizedUser, addAuthorizedUserToSupermarket, addProduct, addSection, confirmOTP, createAdminUser, createAppointment, createBranch, createComplaintttt, createDoctor, createEvaluation, createMainGroup, createMode, createOrder, createOrderSupermarket, createPaidService, createPaidServiceDrivers, createPermissions, createProduct, createPropertyBooking, createQuestion, createRentalProperty, createReport, createRestaurant, createService, createSubGroup, createSubscriptionPlan, createSupermarket, createUserByOwner, deleteAdminUser, deleteAppSettings, deleteBranch, deleteDoctor, deleteMainGroup, deletePermission, deleteProduct, deleteProducts, deleteRentalProperty, deleteRestaurant, deleteSection, deleteSingleQuestion, deleteSubGroup, deleteSubscriptionPlan, deleteSupermarket, deleteUserByAdmin, deleteUserByOwner, findNearbyDrivers, forgetPassword, getAcceptedOrders, getAccessibleSupermarket, getAllAdminUsers, getAllImages, getAllNormalUsers, getAllPaidServiceDrivers, getAllPaidServices, getAllPaidServicesadmin, getAllPermissions, getAllRentalProperties, getAllServiceProviders, getAllSubscriptionPlans, getBranches, getClinetHistory, getDeliveredOrdersByDriver, getDoctorAppointments, getDoctors, getDriverHistory, getDriverOrdersStats, getDriverStats, getEvaluations, getMainGroupsForUser, getMainGroupsWithSubGroups, getManagerRestaurants, getMyDoctorProfile, getMyEvaluations, getMyRestaurantsProducts, getMySubGroups, getNotificationsByDoctor, getNotificationsByProperty, getNotificationsByRestaurant, getNotificationsByUser, getOwnerRestaurants, getProductsByRestaurant, getPropertyBookings, getQuestionsByMainGroups, getReports, getRestaurantOrders, getRestaurants, getRideRequestById, getServices, getSubGroupsByMainGroup, getSupermarket, getSupermarketAdmin, getSupermarketNotifications, getSupermarketOrders, getSupermarketSections, getSupermarketWithSectionsAndProducts, getUserOrders, getUserRentalProperties, getUsersByOwner, markAllNotificationsAsRead, markAllNotificationsAsReadDoctor, markAllNotificationsAsReadProperty, registerRestaurant, resetPassword, sendotpphone, signup, signupdelivery, signupServiceProvider, signupwithGmail, updateAdminUser, updateBranch, updateDoctor, updateMainGroup, updateMyProfile, updateOrderStatus, updateOrderStatusSupermarket, updatePermission, updateProduct, updateProductsupermarket, updateRentalProperty, updateRestaurant, updateSection, updateService, updateSingleQuestion, updateSubGroup, updateSubscription, updateSubscriptionPlan, updateSupermarket, updateUser, updateUserByOwner, uploadImages,  } from "./service/regestration.service.js";
-import { acceptNegotiationByClient, addFavoritePlace, blockUser, cancelOrder, confirEachOtp, createComplaint, createKiloPrice, createNegotiation, createOrderClient, createOrUpdateSettings, createPaymentIntent, createWithdrawRequest, deleteFavoritePlace, deleteKiloPrice, deleteMyAccount, forgetpassword,   forgetPasswordphone,   forgetPasswordphoneadmin,   getAllComplaints,   getAllComplaintsadmin,   getAllWithdrawRequests,   getAppSettingsAdmin,   getCompletedOrders,   getDeliveryHistory,   getDriverPaymentsSummary,   getDriverPaymentsSummaryADMIN,   getKiloPrice,   getMyactiveOrders,   getMyActiveOrdersForDelivery,   getMyCompactProfile,   getMycompletedOrders,   getMyFavoritePlaces,   getMyInfo,   getMyPendingOrders,   getMyPendingWithdrawRequests,   getMyPendingWithdrawRequestsAdmin,   getMyProfile,   getPendingOrdersForDelivery,   getSettings,   getUserNotifications,   login, loginAdmin, loginRestaurant, loginwithGmail, markAllNotificationsAsReadd, refreshToken, resendOTP, resetpassword, resetPasswordphone, resetSucceededPayments, reviewDeliveryAccount, reviewWithdrawRequest, sendNotificationById, stripeWebhook, unblockUser, updateKiloPrice, updateOrderStatusdlivery, updateUserLanguage, updateUserLocation, verifyOTP, verifyPayment } from "./service/authontecation.service.js";
+import { acceptNegotiationByClient, addFavoritePlace, blockUser, cancelOrder, completeProfileProvider, confirEachOtp, createComplaint, createKiloPrice, createMainCategory, createNegotiation, createOrderClient, createOrUpdateSettings, createPaymentIntent, createSubCategory, createWithdrawRequest, deleteFavoritePlace, deleteKiloPrice, deleteMainCategory, deleteMyAccount, deleteSubCategory, forgetpassword,   forgetPasswordphone,   forgetPasswordphoneadmin,   getAllComplaints,   getAllComplaintsadmin,   getAllWithdrawRequests,   getAppSettingsAdmin,   getCategories,   getCompletedOrders,   getDeliveryHistory,   getDriverPaymentsSummary,   getDriverPaymentsSummaryADMIN,   getKiloPrice,   getMyactiveOrders,   getMyActiveOrdersForDelivery,   getMyCompactProfile,   getMycompletedOrders,   getMyFavoritePlaces,   getMyInfo,   getMyPendingOrders,   getMyPendingWithdrawRequests,   getMyPendingWithdrawRequestsAdmin,   getMyProfile,   getPendingOrdersForDelivery,   getProviderProfile,   getSettings,   getUserNotifications,   login, loginAdmin, loginRestaurant, loginwithGmail, markAllNotificationsAsReadd, refreshToken, resendOTP, resetpassword, resetPasswordphone, resetSucceededPayments, reviewDeliveryAccount, reviewWithdrawRequest, sendNotificationById, stripeWebhook, unblockUser, updateKiloPrice, updateMainCategory, updateOrderStatusdlivery, updateSubCategory, updateUserLanguage, updateUserLocation, verifyOTP, verifyOtpControllerProvider, verifyPayment } from "./service/authontecation.service.js";
 import { authentication, checkRestaurantPermission } from "../../middlewere/authontcation.middlewere.js";
 
 const routr = Router()
@@ -95,6 +95,69 @@ routr.post(
     ]),
     createRestaurant
 );
+
+
+routr.post(
+    "/createMainCategory",
+    authentication(),
+    uploadCloudFile(fileValidationTypes.image).single("image"),
+    createMainCategory
+);
+
+routr.put(
+    "/updateMainCategory/:id",
+    authentication(),
+    uploadCloudFile(fileValidationTypes.image).single("image"),
+    updateMainCategory
+);
+
+
+routr.put(
+    "/updateSubCategory/:id",
+    authentication(),
+    uploadCloudFile(fileValidationTypes.image).single("image"),
+    updateSubCategory
+);
+
+
+
+
+routr.post(
+    "/createSubCategory",
+    authentication(),
+    uploadCloudFile(fileValidationTypes.image).single("image"),
+    createSubCategory
+);
+
+routr.delete(
+    "/deleteMainCategory/:id",
+    authentication(),
+   
+    deleteMainCategory
+);
+
+
+routr.delete(
+    "/deleteSubCategory/:id",
+    authentication(),
+
+    deleteSubCategory
+);
+
+
+routr.post(
+    "/completeProfileProvider",
+    authentication(),
+    uploadCloudFile([
+        ...fileValidationTypes.image,
+        ...fileValidationTypes.document   // عشان PDF
+    ]).fields([
+        { name: "personalIdentity", maxCount: 1 },
+        { name: "businessRegister", maxCount: 1 }
+    ]),
+    completeProfileProvider
+);
+
 
 
 routr.patch(
@@ -209,6 +272,8 @@ routr.get("/getMyInfo", authentication(), getMyInfo)
 
 routr.post("/createComplaintttt", authentication(), createComplaintttt)
 
+routr.get("/getProviderProfile", authentication(), getProviderProfile)
+
 routr.post("/sendNotificationById", sendNotificationById)
 
 routr.post("/cancelOrder/:orderId", authentication(), cancelOrder)
@@ -227,6 +292,11 @@ routr.get("/getMyPendingWithdrawRequestsAdmin", getMyPendingWithdrawRequestsAdmi
 routr.get("/getUserNotifications/:userId", getUserNotifications)
 
 routr.post("/blockUser", blockUser)
+
+routr.post("/verifyOtpControllerProvider", verifyOtpControllerProvider)
+
+routr.get("/getCategories", getCategories)
+
 routr.post("/unblockUser", unblockUser)
 
 
