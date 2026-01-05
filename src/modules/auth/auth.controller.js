@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { validation } from "../../middlewere/validation.middlewere.js";
 import  * as validators from "../auth/auth.validate.js"
-import { addAuthorizedUser, addAuthorizedUserToSupermarket, addProduct, addSection, confirmOTP, createAdminUser, createAppointment, createBranch, createComplaintttt, createDoctor, createEvaluation, createMainGroup, createMode, createOrder, createOrderSupermarket, createPaidService, createPaidServiceDrivers, createPermissions, createProduct, createPropertyBooking, createQuestion, createRentalProperty, createReport, createRestaurant, createService, createSubGroup, createSubscriptionPlan, createSupermarket, createUserByOwner, deleteAdminUser, deleteAppSettings, deleteBranch, deleteDoctor, deleteMainGroup, deletePermission, deleteProduct, deleteProducts, deleteRentalProperty, deleteRestaurant, deleteSection, deleteSingleQuestion, deleteSubGroup, deleteSubscriptionPlan, deleteSupermarket, deleteUserByAdmin, deleteUserByOwner, findNearbyDrivers, forgetPassword, getAcceptedOrders, getAccessibleSupermarket, getAllAdminUsers, getAllImages, getAllNormalUsers, getAllPaidServiceDrivers, getAllPaidServices, getAllPaidServicesadmin, getAllPermissions, getAllRentalProperties, getAllServiceProviders, getAllSubscriptionPlans, getBranches, getClinetHistory, getDeliveredOrdersByDriver, getDoctorAppointments, getDoctors, getDriverHistory, getDriverOrdersStats, getDriverStats, getEvaluations, getMainGroupsForUser, getMainGroupsWithSubGroups, getManagerRestaurants, getMyDoctorProfile, getMyEvaluations, getMyRestaurantsProducts, getMySubGroups, getNotificationsByDoctor, getNotificationsByProperty, getNotificationsByRestaurant, getNotificationsByUser, getOwnerRestaurants, getProductsByRestaurant, getPropertyBookings, getQuestionsByMainGroups, getReports, getRestaurantOrders, getRestaurants, getRideRequestById, getServices, getSubGroupsByMainGroup, getSupermarket, getSupermarketAdmin, getSupermarketNotifications, getSupermarketOrders, getSupermarketSections, getSupermarketWithSectionsAndProducts, getUserOrders, getUserRentalProperties, getUsersByOwner, markAllNotificationsAsRead, markAllNotificationsAsReadDoctor, markAllNotificationsAsReadProperty, registerRestaurant, resetPassword, sendotpphone, signup, signupdelivery, signupServiceProvider, signupwithGmail, updateAdminUser, updateBranch, updateDoctor, updateMainGroup, updateMyProfile, updateOrderStatus, updateOrderStatusSupermarket, updatePermission, updateProduct, updateProductsupermarket, updateRentalProperty, updateRestaurant, updateSection, updateService, updateSingleQuestion, updateSubGroup, updateSubscription, updateSubscriptionPlan, updateSupermarket, updateUser, updateUserByOwner, uploadImages,  } from "./service/regestration.service.js";
-import { acceptNegotiationByClient, addFavoritePlace, blockUser, cancelOrder, completeProfileProvider, confirEachOtp, createComplaint, createKiloPrice, createMainCategory, createNegotiation, createOrderClient, createOrUpdateSettings, createPaymentIntent, createSubCategory, createWithdrawRequest, deleteFavoritePlace, deleteKiloPrice, deleteMainCategory, deleteMyAccount, deleteSubCategory, forgetpassword,   forgetPasswordphone,   forgetPasswordphoneadmin,   getAllComplaints,   getAllComplaintsadmin,   getAllWithdrawRequests,   getAppSettingsAdmin,   getCategories,   getCompletedOrders,   getDeliveryHistory,   getDriverPaymentsSummary,   getDriverPaymentsSummaryADMIN,   getKiloPrice,   getMyactiveOrders,   getMyActiveOrdersForDelivery,   getMyCompactProfile,   getMycompletedOrders,   getMyFavoritePlaces,   getMyInfo,   getMyPendingOrders,   getMyPendingWithdrawRequests,   getMyPendingWithdrawRequestsAdmin,   getMyProfile,   getPendingOrdersForDelivery,   getProviderProfile,   getSettings,   getUserNotifications,   login, loginAdmin, loginRestaurant, loginwithGmail, markAllNotificationsAsReadd, refreshToken, resendOTP, resetpassword, resetPasswordphone, resetSucceededPayments, reviewDeliveryAccount, reviewWithdrawRequest, sendNotificationById, stripeWebhook, unblockUser, updateKiloPrice, updateMainCategory, updateOrderStatusdlivery, updateSubCategory, updateUserLanguage, updateUserLocation, verifyOTP, verifyOtpControllerProvider, verifyPayment } from "./service/authontecation.service.js";
+import { addAuthorizedUser, addAuthorizedUserToSupermarket, addProduct, addSection, confirmOTP, createAdminUser, createAppointment, createBranch, createComplaintttt, createDoctor, createEvaluation, createMainGroup, createMode, createOrder, createOrderSupermarket, createPaidService, createPaidServiceDrivers, createPermissions, createProduct, createPropertyBooking, createQuestion, createRentalProperty, createReport, createRestaurant, createService, createSubGroup, createSubscriptionPlan, createSupermarket, createUserByOwner, deleteAdminUser, deleteAppSettings, deleteDoctor, deleteMainGroup, deletePermission, deleteProduct, deleteProducts, deleteRentalProperty, deleteRestaurant, deleteSection, deleteSingleQuestion, deleteSubGroup, deleteSubscriptionPlan, deleteSupermarket, deleteUserByAdmin, deleteUserByOwner, findNearbyDrivers, forgetPassword, getAcceptedOrders, getAccessibleSupermarket, getAllAdminUsers, getAllImages, getAllNormalUsers, getAllPaidServiceDrivers, getAllPaidServices, getAllPaidServicesadmin, getAllPermissions, getAllRentalProperties, getAllServiceProviders, getAllSubscriptionPlans, getBranches, getClinetHistory, getDeliveredOrdersByDriver, getDoctorAppointments, getDoctors, getDriverHistory, getDriverOrdersStats, getDriverStats, getEvaluations, getMainGroupsForUser, getMainGroupsWithSubGroups, getManagerRestaurants, getMyDoctorProfile, getMyEvaluations, getMyRestaurantsProducts, getMySubGroups, getNotificationsByDoctor, getNotificationsByProperty, getNotificationsByRestaurant, getNotificationsByUser, getOwnerRestaurants, getProductsByRestaurant, getPropertyBookings, getQuestionsByMainGroups, getReports, getRestaurantOrders, getRestaurants, getRideRequestById, getServices, getSubGroupsByMainGroup, getSupermarket, getSupermarketAdmin, getSupermarketNotifications, getSupermarketOrders, getSupermarketSections, getSupermarketWithSectionsAndProducts, getUserOrders, getUserRentalProperties, getUsersByOwner, markAllNotificationsAsRead, markAllNotificationsAsReadDoctor, markAllNotificationsAsReadProperty, registerRestaurant, resetPassword, sendotpphone, signup, signupdelivery, signupServiceProvider, signupwithGmail, updateAdminUser, updateBranch, updateDoctor, updateMainGroup, updateMyProfile, updateOrderStatus, updateOrderStatusSupermarket, updatePermission, updateProduct, updateProductsupermarket, updateRentalProperty, updateRestaurant, updateSection, updateService, updateSingleQuestion, updateSubGroup, updateSubscription, updateSubscriptionPlan, updateSupermarket, updateUser, updateUserByOwner, uploadImages,  } from "./service/regestration.service.js";
+import { acceptNegotiationByClient, addFavoritePlace, blockUser, cancelBooking, cancelOrder, completeProfileProvider, confirEachOtp, createBooking, CreateBranch, createComplaint, createContest, createKiloPrice, createMainCategory, createNegotiation, createOrderClient, createOrUpdateSettings, createPaymentIntent, createProviderBranch, createReview, CreateService, createSubCategory, createWithdrawRequest, DeleteBranch, deleteFavoritePlace, deleteKiloPrice, deleteMainCategory, deleteMyAccount, DeleteService, deleteSubCategory, forgetpassword,   forgetPasswordphone,   forgetPasswordphoneadmin,   GetAllBranches,   getAllComplaints,   getAllComplaintsadmin,   getAllProviderBranches,   getAllWithdrawRequests,   getAppSettingsAdmin,   GetBranchById,   getCategories,   getCategoriesforUser,   getClientBookings,   getClientReviews,   getCompletedOrders,   getDeliveryHistory,   getDriverPaymentsSummary,   getDriverPaymentsSummaryADMIN,   getKiloPrice,   getMyactiveOrders,   getMyActiveOrdersForDelivery,   getMyCompactProfile,   getMycompletedOrders,   getMyFavoritePlaces,   getMyInfo,   getMyPendingOrders,   getMyPendingWithdrawRequests,   getMyPendingWithdrawRequestsAdmin,   getMyProfile,   getPendingOrdersForDelivery,   getProviderProfile,   getServicesByProviderBranch,   getServicesBySubCategory,   getSettings,   getSubCategoriesWithDiscount,   getUserNotifications,   login, loginAdmin, loginRestaurant, loginwithGmail, markAllNotificationsAsReadd, refreshToken, resendOTP, resetpassword, resetPasswordphone, resetSucceededPayments, reviewDeliveryAccount, reviewWithdrawRequest, sendNotificationById, stripeWebhook, unblockUser, UpdateBranch, updateKiloPrice, updateMainCategory, updateOrderStatusdlivery, UpdateService, updateSubCategory, updateUserLanguage, updateUserLocation, verifyOTP, verifyOtpControllerProvider, verifyPayment } from "./service/authontecation.service.js";
 import { authentication, checkRestaurantPermission } from "../../middlewere/authontcation.middlewere.js";
 
 const routr = Router()
@@ -262,19 +262,46 @@ routr.post(
 );
 
 
+routr.post(
+    "/createReview",
+    authentication(),
+    uploadCloudFile([
+        ...fileValidationTypes.image,
+        ...fileValidationTypes.video
+    ]).fields([
+        { name: "video", maxCount: 10 },
+        { name: "after", maxCount: 10},
+        { name: "before", maxCount: 10 }
+    ]),
+    createReview
+);
+
+
+
 routr.patch("/updateOrderStatusdlivery/:orderId", authentication(), updateOrderStatusdlivery)
 routr.delete("/deleteFavoritePlace/:favoriteId", authentication(), deleteFavoritePlace)
 
 routr.post("/createNegotiation/:orderId", authentication(), createNegotiation)
+routr.delete("/cancelBooking/:bookingId", authentication(), cancelBooking)
+
 routr.post("/acceptNegotiationByClient/:orderId", authentication(), acceptNegotiationByClient)
 routr.get("/getMyInfo", authentication(), getMyInfo)
+
+routr.post("/createContest",  createContest)
 
 
 routr.post("/createComplaintttt", authentication(), createComplaintttt)
 
+routr.get("/getClientReviews", authentication(), getClientReviews)
+
+routr.get("/getSubCategoriesWithDiscount", authentication(), getSubCategoriesWithDiscount)
+
 routr.get("/getProviderProfile", authentication(), getProviderProfile)
 
 routr.post("/sendNotificationById", sendNotificationById)
+
+
+routr.post("/CreateBranch", CreateBranch)
 
 routr.post("/cancelOrder/:orderId", authentication(), cancelOrder)
 routr.post("/addFavoritePlace", authentication(), addFavoritePlace)
@@ -304,7 +331,44 @@ routr.post("/markAllNotificationsAsReadd/:userId", markAllNotificationsAsReadd)
 
 routr.get("/getCompletedOrders", getCompletedOrders)
 
+
+routr.post("/createProviderBranch", authentication(), createProviderBranch)
+routr.get("/getAllProviderBranches", authentication(), getAllProviderBranches)
+
+
+routr.delete("/DeleteService/:serviceId", authentication(), DeleteService)
+
+routr.get("/getServicesByProviderBranch/:branchId", authentication(), getServicesByProviderBranch)
+
+routr.get("/getCategoriesforUser", authentication(), getCategoriesforUser)
+
+
+routr.post("/CreateService", authentication(),
+    uploadCloudFile(fileValidationTypes.image).array("images"),
+    CreateService)
+
+
+
+routr.put("/UpdateService/:serviceId", authentication(),
+    uploadCloudFile(fileValidationTypes.image).array("images"),
+    UpdateService)
+
+
+
+routr.put("/UpdateBranch/:id", UpdateBranch)
+
+routr.get("/getServicesBySubCategory", authentication(), getServicesBySubCategory)
+
+routr.get("/getClientBookings", authentication(), getClientBookings)
+
+routr.post("/createBooking", authentication(), createBooking)
+
+routr.delete("/DeleteBranch/:id", DeleteBranch)
+
 routr.get("/getAllComplaints", getAllComplaints)
+routr.get("/GetAllBranches", GetAllBranches)
+routr.get("/GetBranchById/:id", GetBranchById)
+
 
 routr.get("/getDriverPaymentsSummaryADMIN/:id", getDriverPaymentsSummaryADMIN)
 
@@ -552,7 +616,7 @@ routr.get("/getMainGroupsForUser", authentication(), getMainGroupsForUser)
 
 routr.get("/getMainGroupsWithSubGroups", authentication(), getMainGroupsWithSubGroups)
 
-routr.delete("/deleteBranch/:id", authentication(), deleteBranch)
+// routr.delete("/deleteBranch/:id", authentication(), deleteBranch)
 routr.delete("/deleteAdminUser/:id", authentication(), deleteAdminUser)
 
 routr.put("/updateBranch/:id", authentication(), updateBranch)

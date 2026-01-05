@@ -592,6 +592,7 @@ export const deleteFcmToken = asyncHandelr(async (req, res) => {
 
 import twilio from "twilio";
 import { generatetoken } from "../../../utlis/security/Token.security.js";
+import { BranchModelll } from "../../../DB/models/branchSchemaaa.js";
 
 const client = twilio(
     process.env.TWILIO_ACCOUNT_SID,
@@ -857,7 +858,9 @@ export const completeProfile = asyncHandelr(async (req, res, next) => {
         {
             fullName,
             email,
-            accountType: "User", // ✅ ثابت User
+            accountType: "User",
+            lan: "en",
+            // ✅ ثابت User
             address: {
                 fullAddress: address,
             
@@ -991,3 +994,19 @@ export const getAllProviders = async (req, res) => {
 
 
 
+
+
+
+export const DeleteBranch = asyncHandelr(async (req, res, next) => {
+    const branch = await BranchModelll.findById(req.params.id);
+
+    if (!branch) {
+        return next(new Error("الفرع غير موجود", { cause: 404 }));
+    }
+
+    await BranchModelll.findByIdAndDelete(req.params.id);
+
+    return res.status(200).json({
+        message: "تم حذف الفرع بنجاح"
+    });
+});

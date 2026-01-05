@@ -92,7 +92,13 @@ const userSchema = new Schema({
         enum: ["accepted", "rejected"],
         default: "rejected"
     },
-
+    hasWonContest: { type: Boolean, default: false }, // لو فاز قبل كده
+    lastContestWinDate: Date,
+    pendingUpgrade: { // جائزة ترقية معلقة للحجز القادم
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Serviceee",
+        default: null
+    },
 
 
     address: {

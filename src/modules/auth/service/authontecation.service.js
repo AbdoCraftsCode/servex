@@ -733,6 +733,12 @@ import { ComplaintModell } from "../../../DB/models/complaintSchemaaaaa.js";
 import { NotificationModel } from "../../../DB/models/notification.model.js";
 import { SubCategoryModel } from "../../../DB/models/subCategorySchema.js";
 import { MainCategoryModel } from "../../../DB/models/mainCategorySchema.js";
+import { BranchModelll } from "../../../DB/models/branchSchemaaa.js";
+import { ProviderBranchModel } from "../../../DB/models/providerBranchSchema.js";
+import { ServiceModelll } from "../../../DB/models/serviceSchemaaa.js";
+import { BookingModel } from "../../../DB/models/bookingSchemaaa.js";
+import { ReviewModel } from "../../../DB/models/reviewSchemaaa.js";
+import { ContestModel } from "../../../DB/models/contestSchemaaa.js";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET);
 
@@ -5822,6 +5828,105 @@ export const getCategories = asyncHandelr(async (req, res, next) => {
 });
 
 
+export const getCategoriesforUser = asyncHandelr(async (req, res, next) => {
+    const { page = 1, limit = 10, mainCategory } = req.query;
+
+    const pageNum = parseInt(page, 10);
+    const limitNum = parseInt(limit, 10);
+    const skip = (pageNum - 1) * limitNum;
+
+    // 🔑 جلب اللغة من قاعدة البيانات باستخدام _id المستخدم من التوكن
+    let userLang = "en"; // الافتراضي إنجليزي
+
+    if (req.user?._id) {
+        const user = await Usermodel.findById(req.user._id).select("lan"); // الحقل عندك اسمه "lan" مش "lang"
+        if (user && user.lan && ["ar", "en"].includes(user.lan)) {
+            userLang = user.lan; // "ar" أو "en"
+        }
+    }
+
+    // دالة لاختيار النص حسب اللغة
+    const getLocalized = (obj) => {
+        if (!obj) return "";
+        return obj[userLang] || obj.en || obj.ar || "";
+    };
+
+    if (mainCategory) {
+        const parent = await MainCategoryModel.findById(mainCategory);
+        if (!parent) {
+            const msg = userLang === "en" ? "Main category not found" : "المجموعة الرئيسية غير موجودة";
+            return next(new Error(msg, { cause: 404 }));
+        }
+
+        const subCategories = await SubCategoryModel.find({ mainCategory })
+            .skip(skip)
+            .limit(limitNum)
+            .sort({ createdAt: -1 })
+            .populate("mainCategory", "name");
+
+        const total = await SubCategoryModel.countDocuments({ mainCategory });
+
+        const formatted = subCategories.map(sub => {
+            const obj = sub.toObject();
+            obj.name = getLocalized(sub.name);
+            obj.description = getLocalized(sub.description);
+            if (obj.mainCategory?.name) {
+                obj.mainCategory.name = getLocalized(obj.mainCategory.name);
+            }
+            return obj;
+        });
+
+        return res.status(200).json({
+            message: userLang === "en" ? "Subcategories fetched successfully" : "تم جلب المجموعات الفرعية بنجاح",
+            pagination: {
+                currentPage: pageNum,
+                totalPages: Math.ceil(total / limitNum),
+                totalItems: total,
+                hasNext: pageNum < Math.ceil(total / limitNum),
+                hasPrev: pageNum > 1
+            },
+            parentCategory: {
+                _id: parent._id,
+                name: getLocalized(parent.name),
+                description: getLocalized(parent.description)
+            },
+            data: formatted
+        });
+    }
+
+    // جلب الأقسام الرئيسية
+    const mainCategories = await MainCategoryModel.find({})
+        .skip(skip)
+        .limit(limitNum)
+        .sort({ createdAt: -1 })
+        .populate("createdBy", "fullName phone");
+
+    const formattedMain = await Promise.all(
+        mainCategories.map(async (cat) => {
+            const subCount = await SubCategoryModel.countDocuments({ mainCategory: cat._id });
+            const obj = cat.toObject();
+            obj.name = getLocalized(cat.name);
+            obj.description = getLocalized(cat.description);
+            obj.subCategoriesCount = subCount;
+            return obj;
+        })
+    );
+
+    const total = await MainCategoryModel.countDocuments();
+
+    return res.status(200).json({
+        message: userLang === "en" ? "Main categories fetched successfully" : "تم جلب المجموعات الرئيسية بنجاح",
+        pagination: {
+            currentPage: pageNum,
+            totalPages: Math.ceil(total / limitNum),
+            totalItems: total,
+            hasNext: pageNum < Math.ceil(total / limitNum),
+            hasPrev: pageNum > 1
+        },
+        data: formattedMain
+    });
+});
+
 
 export const deleteMainCategory = asyncHandelr(async (req, res, next) => {
     const { id } = req.params;
@@ -5888,3 +5993,1750 @@ export const deleteSubCategory = asyncHandelr(async (req, res, next) => {
         message: "تم حذف المجموعة الفرعية نهائيًا بنجاح"
     });
 });
+
+
+
+
+export const CreateBranch = asyncHandelr(async (req, res, next) => {
+    let { cityName, latitude, longitude } = req.body;
+
+    // تنظيف النصوص
+    const trimLang = (obj) => ({
+        en: obj?.en?.trim(),
+        ar: obj?.ar?.trim()
+    });
+
+    cityName = trimLang(cityName);
+
+    if (!cityName?.en || !cityName?.ar || latitude == null || longitude == null) {
+        return next(new Error("اسم المدينة باللغتين وإحداثيات الموقع مطلوبة", { cause: 400 }));
+    }
+
+    const branch = await BranchModelll.create({
+        cityName,
+        location: {
+            latitude: parseFloat(latitude),
+            longitude: parseFloat(longitude)
+        },
+        // createdBy: req.user._id
+    });
+
+    return res.status(201).json({
+        message: "تم إنشاء الفرع بنجاح",
+        data: branch
+    });
+});
+
+
+export const GetBranchById = asyncHandelr(async (req, res, next) => {
+    const branch = await BranchModelll.findById(req.params.id)
+        .select("-__v")
+        .populate("createdBy", "name email");
+
+    if (!branch) {
+        return next(new Error("الفرع غير موجود", { cause: 404 }));
+    }
+
+    return res.status(200).json({
+        message: "تم جلب الفرع بنجاح",
+        data: branch
+    });
+});
+
+export const GetAllBranches = asyncHandelr(async (req, res, next) => {
+    const branches = await BranchModelll.find()
+        .select("-__v")
+        .populate("createdBy", "name email");
+
+    return res.status(200).json({
+        message: "تم جلب الفروع بنجاح",
+        count: branches.length,
+        data: branches
+    });
+});
+
+
+export const UpdateBranch = asyncHandelr(async (req, res, next) => {
+    let { cityName, latitude, longitude } = req.body;
+
+    const trimLang = (obj) => obj ? { en: obj.en?.trim(), ar: obj.ar?.trim() } : undefined;
+    cityName = trimLang(cityName);
+
+    const updates = {};
+
+    if (cityName) updates.cityName = cityName;
+    if (latitude != null && longitude != null) {
+        updates.location = {
+            latitude: parseFloat(latitude),
+            longitude: parseFloat(longitude)
+        };
+    } else if (latitude != null || longitude != null) {
+        return next(new Error("يجب إرسال latitude و longitude معًا", { cause: 400 }));
+    }
+
+    if (Object.keys(updates).length === 0) {
+        return next(new Error("لا توجد بيانات لتحديثها", { cause: 400 }));
+    }
+
+    const branch = await BranchModelll.findByIdAndUpdate(
+        req.params.id,
+        updates,
+        { new: true, runValidators: true }
+    );
+
+    if (!branch) {
+        return next(new Error("الفرع غير موجود", { cause: 404 }));
+    }
+
+    return res.status(200).json({
+        message: "تم تعديل الفرع بنجاح",
+        data: branch
+    });
+});
+
+export const DeleteBranch = asyncHandelr(async (req, res, next) => {
+    const branch = await BranchModelll.findById(req.params.id);
+
+    if (!branch) {
+        return next(new Error("الفرع غير موجود", { cause: 404 }));
+    }
+
+    await BranchModelll.findByIdAndDelete(req.params.id);
+
+    return res.status(200).json({
+        message: "تم حذف الفرع بنجاح"
+    });
+});
+
+
+export const createProviderBranch = asyncHandelr(async (req, res, next) => {
+    let { branchName, city } = req.body;
+
+    // تنظيف النص
+    branchName = branchName?.trim();
+
+    if (!branchName || !city) {
+        return next(new Error("اسم الفرع والمدينة مطلوبين", { cause: 400 }));
+    }
+
+    const providerBranch = await ProviderBranchModel.create({
+        provider: req.user._id,  // افترض أن req.user._id هو ID مقدم الخدمة من auth middleware
+        branchName,
+        city
+    });
+
+    return res.status(201).json({
+        message: "تم إنشاء فرع مقدم الخدمة بنجاح",
+        data: providerBranch
+    });
+});
+
+export const getAllProviderBranches = asyncHandelr(async (req, res, next) => {
+    const providerBranches = await ProviderBranchModel.find({ provider: req.user._id })
+        .select("-__v")
+        .populate("city", "cityName location")  // جلب تفاصيل المدينة من Branch
+        .sort({ addedAt: -1 });  // ترتيب حسب التاريخ تنازليًا
+
+    return res.status(200).json({
+        message: "تم جلب فروع مقدم الخدمة بنجاح",
+        count: providerBranches.length,
+        data: providerBranches
+    });
+});
+
+
+
+
+export const CreateService = asyncHandelr(async (req, res, next) => {
+    let {
+        providerBranch,      // ID الفرع الخاص بمقدم الخدمة
+        mainCategory,        // ID القسم الرئيسي
+        subCategory,         // ID القسم الفرعي
+        name,                // اسم الخدمة
+        description,         // وصف الخدمة
+        price,               // السعر الأساسي
+        discount,            // كائن الخصم (اختياري)
+        includes,            // ← جديد: ما تشمله الخدمة (اختياري)
+        instructions         // ← جديد: تعليمات الخدمة (اختياري)
+    } = req.body;
+
+    // تنظيف النصوص
+    name = name?.trim();
+    description = description?.trim();
+    price = parseFloat(price);
+
+    // معالجة includes (مصفوفة نصوص اختيارية)
+    let parsedIncludes = [];
+    if (includes) {
+        if (typeof includes === "string") {
+            try {
+                parsedIncludes = JSON.parse(includes);
+            } catch (e) {
+                return next(new Error("صيغة 'ما تشمله الخدمة' غير صحيحة (يجب أن تكون مصفوفة نصوص)", { cause: 400 }));
+            }
+        } else if (Array.isArray(includes)) {
+            parsedIncludes = includes;
+        }
+
+        // تنظيف كل عنصر وإزالة الفارغ
+        parsedIncludes = parsedIncludes
+            .map(item => typeof item === "string" ? item.trim() : "")
+            .filter(item => item !== "");
+    }
+
+    // معالجة instructions (نص اختياري)
+    let parsedInstructions = "";
+    if (instructions) {
+        parsedInstructions = instructions.trim();
+    }
+
+    // التحقق من الحقول الأساسية فقط (الباقي اختياري)
+    if (!providerBranch || !mainCategory || !subCategory || !name || !description || !price) {
+        return next(new Error("جميع الحقول الأساسية مطلوبة: الفرع، القسم الرئيسي، القسم الفرعي، الاسم، الوصف، السعر", { cause: 400 }));
+    }
+
+    if (isNaN(price) || price < 0) {
+        return next(new Error("السعر يجب أن يكون رقمًا موجبًا", { cause: 400 }));
+    }
+
+    // التحقق من وجود الفرع وأنه يخص المقدم الحالي
+    const branch = await ProviderBranchModel.findOne({
+        _id: providerBranch,
+        provider: req.user._id
+    });
+    if (!branch) {
+        return next(new Error("الفرع غير موجود أو غير تابع لك", { cause: 404 }));
+    }
+
+    // التحقق من القسم الرئيسي
+    const mainCat = await MainCategoryModel.findById(mainCategory);
+    if (!mainCat) {
+        return next(new Error("القسم الرئيسي غير موجود", { cause: 404 }));
+    }
+
+    // التحقق من القسم الفرعي وأنه يتبع القسم الرئيسي
+    const subCat = await SubCategoryModel.findOne({
+        _id: subCategory,
+        mainCategory: mainCategory
+    });
+    if (!subCat) {
+        return next(new Error("القسم الفرعي غير موجود أو لا يتبع القسم الرئيسي المحدد", { cause: 404 }));
+    }
+
+    // معالجة الخصم (اختياري)
+    let parsedDiscount = null;
+    if (discount) {
+        const { type, value, startDate, endDate, isActive } = JSON.parse(discount);
+
+        if (!["percentage", "fixed"].includes(type)) {
+            return next(new Error("نوع الخصم يجب أن يكون percentage أو fixed", { cause: 400 }));
+        }
+
+        if (value == null || value < 0) {
+            return next(new Error("قيمة الخصم مطلوبة ويجب أن تكون موجبة", { cause: 400 }));
+        }
+
+        if (!startDate || !endDate) {
+            return next(new Error("تاريخ البداية والنهاية للخصم مطلوبين", { cause: 400 }));
+        }
+
+        parsedDiscount = {
+            type,
+            value: parseFloat(value),
+            startDate: new Date(startDate),
+            endDate: new Date(endDate),
+            isActive: isActive !== undefined ? isActive : true
+        };
+
+        if (parsedDiscount.startDate >= parsedDiscount.endDate) {
+            return next(new Error("تاريخ البداية يجب أن يكون قبل تاريخ النهاية", { cause: 400 }));
+        }
+    }
+
+    // 📷 رفع الصور (متعددة)
+    let uploadedImages = [];
+    if (req.files && req.files.length > 0) {
+        for (const file of req.files) {
+            const uploaded = await cloud.uploader.upload(file.path, {
+                folder: "services"
+            });
+            uploadedImages.push({
+                secure_url: uploaded.secure_url,
+                public_id: uploaded.public_id
+            });
+        }
+    }
+
+    if (uploadedImages.length === 0) {
+        return next(new Error("يجب رفع صورة واحدة على الأقل للخدمة", { cause: 400 }));
+    }
+
+    // إنشاء الخدمة مع الحقول الجديدة الاختيارية
+    const service = await ServiceModelll.create({
+        provider: req.user._id,
+        providerBranch,
+        mainCategory,
+        subCategory,
+        name,
+        description,
+        includes: parsedIncludes,        // ← جديد (اختياري)
+        instructions: parsedInstructions, // ← جديد (اختياري)
+        images: uploadedImages,
+        price,
+        discount: parsedDiscount,
+        isActive: true
+    });
+
+    // Populate لإرجاع بيانات مفيدة
+    await service.populate([
+        { path: "providerBranch", select: "branchName city" },
+        { path: "mainCategory", select: "name" },
+        { path: "subCategory", select: "name" }
+    ]);
+
+    return res.status(201).json({
+        message: "تم إنشاء الخدمة بنجاح",
+        data: service
+    });
+});
+
+
+export const getServicesByProviderBranch = asyncHandelr(async (req, res, next) => {
+    const { branchId } = req.params; // ID الفرع من الـ URL: /api/services/branch/:branchId
+
+    // التحقق من أن الفرع موجود ويتبع مقدم الخدمة الحالي
+    const branch = await ProviderBranchModel.findOne({
+        _id: branchId,
+        provider: req.user._id,
+        isActive: true
+    });
+
+    if (!branch) {
+        return next(new Error("الفرع غير موجود أو غير تابع لك أو معطل", { cause: 404 }));
+    }
+
+    // جلب كل الخدمات الخاصة بهذا الفرع
+    const services = await ServiceModelll.find({
+        providerBranch: branchId,
+        provider: req.user._id // تأكيد إضافي للأمان
+    })
+        .select("-__v")
+        .populate([
+            { path: "mainCategory", select: "name" },
+            { path: "subCategory", select: "name" },
+            { path: "providerBranch", select: "branchName city" }
+        ])
+        .sort({ createdAt: -1 }); // أحدث الخدمات أولاً
+
+    // حساب السعر النهائي لكل خدمة (مع مراعاة الخصم إن وجد والتاريخ الحالي)
+    const servicesWithFinalPrice = services.map(service => {
+        let finalPrice = service.price;
+        let appliedDiscount = null;
+
+        if (service.discount && service.discount.isActive) {
+            const now = new Date();
+            const start = new Date(service.discount.startDate);
+            const end = new Date(service.discount.endDate);
+
+            if (now >= start && now <= end) {
+                if (service.discount.type === "percentage") {
+                    finalPrice = service.price * (1 - service.discount.value / 100);
+                } else if (service.discount.type === "fixed") {
+                    finalPrice = service.price - service.discount.value;
+                }
+
+                // لا يمكن أن يكون السعر سالب
+                finalPrice = Math.max(0, finalPrice);
+
+                appliedDiscount = {
+                    type: service.discount.type,
+                    value: service.discount.value,
+                    finalPrice: parseFloat(finalPrice.toFixed(2))
+                };
+            }
+        }
+
+        // تحويل الـ document إلى object عادي عشان نضيف حقل جديد
+        const serviceObj = service.toObject();
+        serviceObj.finalPrice = parseFloat(finalPrice.toFixed(2));
+        serviceObj.appliedDiscount = appliedDiscount;
+
+        return serviceObj;
+    });
+
+    return res.status(200).json({
+        message: "تم جلب خدمات الفرع بنجاح",
+        branchName: branch.branchName,
+        servicesCount: servicesWithFinalPrice.length,
+        data: servicesWithFinalPrice
+    });
+});
+
+
+
+
+// controllers/serviceController.js
+export const UpdateService = asyncHandelr(async (req, res, next) => {
+    const { serviceId } = req.params; // ID الخدمة من الـ URL: /api/services/:serviceId
+
+    let {
+        providerBranch,
+        mainCategory,
+        subCategory,
+        name,
+        description,
+        price,
+        discount // كائن JSON string (اختياري)
+    } = req.body;
+
+    // تنظيف النصوص إذا وجدت
+    if (name) name = name.trim();
+    if (description) description = description.trim();
+    if (price) price = parseFloat(price);
+
+    // التحقق من وجود الخدمة وأنها تابعة لمقدم الخدمة الحالي
+    const service = await ServiceModelll.findOne({
+        _id: serviceId,
+        provider: req.user._id
+    });
+
+    if (!service) {
+        return next(new Error("الخدمة غير موجودة أو غير تابعة لك", { cause: 404 }));
+    }
+
+    // كائن التحديثات
+    const updates = {};
+
+    // تحديث الفرع (إذا تم إرساله)
+    if (providerBranch) {
+        const branch = await ProviderBranchModel.findOne({
+            _id: providerBranch,
+            provider: req.user._id
+        });
+        if (!branch) {
+            return next(new Error("الفرع غير موجود أو غير تابع لك", { cause: 404 }));
+        }
+        updates.providerBranch = providerBranch;
+    }
+
+    // تحديث القسم الرئيسي
+    if (mainCategory) {
+        const mainCat = await MainCategoryModel.findById(mainCategory);
+        if (!mainCat) {
+            return next(new Error("القسم الرئيسي غير موجود", { cause: 404 }));
+        }
+        updates.mainCategory = mainCategory;
+    }
+
+    // تحديث القسم الفرعي (يجب أن يتبع القسم الرئيسي الجديد أو القديم)
+    if (subCategory) {
+        const targetMainCat = mainCategory || service.mainCategory; // لو ما غيرش الرئيسي، استخدم القديم
+        const subCat = await SubCategoryModel.findOne({
+            _id: subCategory,
+            mainCategory: targetMainCat
+        });
+        if (!subCat) {
+            return next(new Error("القسم الفرعي غير موجود أو لا يتبع القسم الرئيسي", { cause: 404 }));
+        }
+        updates.subCategory = subCategory;
+    }
+
+    // تحديث الاسم والوصف والسعر
+    if (name) updates.name = name;
+    if (description) updates.description = description;
+    if (price !== undefined) {
+        if (isNaN(price) || price < 0) {
+            return next(new Error("السعر يجب أن يكون رقمًا موجبًا", { cause: 400 }));
+        }
+        updates.price = price;
+    }
+
+    // تحديث الحالة (تفعيل / تعطيل الخدمة)
+    if (req.body.isActive !== undefined) {
+        updates.isActive = req.body.isActive === true || req.body.isActive === "true";
+    }
+
+    // معالجة الخصم الجديد (اختياري – لو مرفوع أو محذوف)
+    if (discount !== undefined) {
+        // لو discount = "" أو null → حذف الخصم
+        if (!discount || discount.trim() === "") {
+            updates.discount = null;
+        } else {
+            // لو في خصم جديد
+            let parsed;
+            try {
+                parsed = JSON.parse(discount);
+            } catch (e) {
+                return next(new Error("صيغة الخصم غير صحيحة (يجب أن يكون JSON)", { cause: 400 }));
+            }
+
+            const { type, value, startDate, endDate, isActive } = parsed;
+
+            if (!["percentage", "fixed"].includes(type)) {
+                return next(new Error("نوع الخصم يجب أن يكون percentage أو fixed", { cause: 400 }));
+            }
+
+            if (value == null || value < 0) {
+                return next(new Error("قيمة الخصم مطلوبة ويجب أن تكون موجبة", { cause: 400 }));
+            }
+
+            if (!startDate || !endDate) {
+                return next(new Error("تاريخ البداية والنهاية مطلوبين", { cause: 400 }));
+            }
+
+            const start = new Date(startDate);
+            const end = new Date(endDate);
+
+            if (start >= end) {
+                return next(new Error("تاريخ البداية يجب أن يكون قبل تاريخ النهاية", { cause: 400 }));
+            }
+
+            updates.discount = {
+                type,
+                value: parseFloat(value),
+                startDate: start,
+                endDate: end,
+                isActive: isActive !== undefined ? isActive : true
+            };
+        }
+    }
+
+    // رفع صور جديدة (إضافة، مش استبدال كامل)
+    if (req.files && req.files.length > 0) {
+        const newImages = [];
+        for (const file of req.files) {
+            const uploaded = await cloud.uploader.upload(file.path, {
+                folder: "services"
+            });
+            newImages.push({
+                secure_url: uploaded.secure_url,
+                public_id: uploaded.public_id
+            });
+        }
+        updates.$push = { images: { $each: newImages } }; // إضافة للصور الموجودة
+    }
+
+    // لو مفيش أي تحديث
+    if (Object.keys(updates).length === 0 && !req.files) {
+        return next(new Error("لا توجد بيانات لتحديثها", { cause: 400 }));
+    }
+
+    // تطبيق التحديثات
+    const updatedService = await ServiceModelll.findByIdAndUpdate(
+        serviceId,
+        updates,
+        { new: true, runValidators: true }
+    )
+        .populate([
+            { path: "providerBranch", select: "branchName city" },
+            { path: "mainCategory", select: "name" },
+            { path: "subCategory", select: "name" }
+        ]);
+
+    // حساب السعر النهائي للعرض
+    let finalPrice = updatedService.price;
+    let appliedDiscount = null;
+
+    if (updatedService.discount && updatedService.discount.isActive) {
+        const now = new Date();
+        if (now >= new Date(updatedService.discount.startDate) &&
+            now <= new Date(updatedService.discount.endDate)) {
+
+            if (updatedService.discount.type === "percentage") {
+                finalPrice = updatedService.price * (1 - updatedService.discount.value / 100);
+            } else {
+                finalPrice = updatedService.price - updatedService.discount.value;
+            }
+            finalPrice = Math.max(0, finalPrice);
+
+            appliedDiscount = {
+                type: updatedService.discount.type,
+                value: updatedService.discount.value,
+                finalPrice: parseFloat(finalPrice.toFixed(2))
+            };
+        }
+    }
+
+    const serviceObj = updatedService.toObject();
+    serviceObj.finalPrice = parseFloat(finalPrice.toFixed(2));
+    serviceObj.appliedDiscount = appliedDiscount;
+
+    return res.status(200).json({
+        message: "تم تعديل الخدمة بنجاح",
+        data: serviceObj
+    });
+});
+
+
+
+
+
+// controllers/serviceController.js
+export const DeleteService = asyncHandelr(async (req, res, next) => {
+    const { serviceId } = req.params; // ID الخدمة من الـ URL: /api/services/:serviceId
+
+    // البحث عن الخدمة وتأكيد أنها تابعة لمقدم الخدمة الحالي
+    const service = await ServiceModelll.findOne({
+        _id: serviceId,
+        provider: req.user._id
+    });
+
+    if (!service) {
+        return next(new Error("الخدمة غير موجودة أو غير تابعة لك", { cause: 404 }));
+    }
+
+    // حذف الصور من Cloudinary (اختياري لكن موصى به عشان توفير المساحة)
+    if (service.images && service.images.length > 0) {
+        const publicIds = service.images.map(img => img.public_id);
+        try {
+            await cloud.uploader.destroy(publicIds); // حذف متعدد في مرة واحدة
+            // لو Cloudinary مش بيدعم destroy متعدد، استخدم loop:
+            // for (const publicId of publicIds) {
+            //     await cloud.uploader.destroy(publicId);
+            // }
+        } catch (cloudError) {
+            console.error("فشل حذف الصور من Cloudinary:", cloudError);
+            // مش هنوقف العملية بسبب خطأ في Cloudinary، بس نسجل الخطأ
+        }
+    }
+
+    // حذف الخدمة من قاعدة البيانات
+    await ServiceModelll.findByIdAndDelete(serviceId);
+
+    return res.status(200).json({
+        message: "تم حذف الخدمة بنجاح",
+        deletedServiceId: serviceId
+    });
+});
+
+
+
+
+
+
+
+export const getServicesBySubCategory = asyncHandelr(async (req, res, next) => {
+    const { subCategory } = req.query; // ID القسم الفرعي من query params
+
+    if (!subCategory) {
+        return next(new Error("يجب تحديد القسم الفرعي (subCategory)", { cause: 400 }));
+    }
+
+    // التأكد من وجود القسم الفرعي
+    const subCat = await SubCategoryModel.findById(subCategory);
+    if (!subCat) {
+        return next(new Error("القسم الفرعي غير موجود", { cause: 404 }));
+    }
+
+    // جلب موقع العميل من التوكن (مع fallback)
+    const clientLocation = req.user?.location || { latitude: 24.713522, longitude: 46.675293 };
+
+    // جلب كل الخدمات النشطة في هذا القسم الفرعي
+    const services = await ServiceModelll.find({
+        subCategory: subCategory,
+        isActive: true
+    })
+        .populate({
+            path: "provider",
+            select: "fullName profile" // الاسم الكامل والصورة الشخصية
+        })
+        .populate({
+            path: "providerBranch",
+            select: "branchName city",
+            populate: { path: "city", select: "location" } // جلب موقع الفرع
+        })
+        .select("-__v");
+
+    if (services.length === 0) {
+        return res.status(200).json({
+            message: "لا توجد خدمات متاحة في هذا القسم الفرعي حاليًا",
+            data: []
+        });
+    }
+
+    // دالة حساب المسافة (Haversine Formula)
+    const calculateDistance = (lat1, lon1, lat2, lon2) => {
+        const toRadians = (deg) => deg * (Math.PI / 180);
+        const R = 6371; // نصف قطر الأرض بالكم
+        const dLat = toRadians(lat2 - lat1);
+        const dLon = toRadians(lon2 - lon1);
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+    };
+
+    // التاريخ الحالي (للتحقق من صلاحية الخصم)
+    const now = new Date();
+
+    // تنسيق الخدمات مع حساب السعر النهائي + المسافة + بيانات المقدم
+    const formattedServices = services.map(service => {
+        const obj = service.toObject();
+
+        // بيانات مقدم الخدمة
+        obj.providerInfo = {
+            fullName: service.provider?.fullName || "غير معروف",
+            profileImage: service.provider?.profile?.secure_url || ""
+        };
+
+        // حساب السعر النهائي (مثل الـ API السابق)
+        let finalPrice = service.price;
+        let appliedDiscount = null;
+
+        if (service.discount && service.discount.isActive) {
+            const start = new Date(service.discount.startDate);
+            const end = new Date(service.discount.endDate);
+
+            if (now >= start && now <= end) {
+                if (service.discount.type === "percentage") {
+                    finalPrice = service.price * (1 - service.discount.value / 100);
+                } else if (service.discount.type === "fixed") {
+                    finalPrice = service.price - service.discount.value;
+                }
+
+                finalPrice = Math.max(0, finalPrice); // لا سالب
+
+                appliedDiscount = {
+                    type: service.discount.type,
+                    value: service.discount.value,
+                    finalPrice: parseFloat(finalPrice.toFixed(2))
+                };
+            }
+        }
+
+        obj.finalPrice = parseFloat(finalPrice.toFixed(2));
+        obj.appliedDiscount = appliedDiscount;
+
+        // حساب المسافة بين العميل وفرع مقدم الخدمة
+        let distanceKm = null;
+        if (service.providerBranch?.city?.location) {
+            const providerLat = service.providerBranch.city.location.latitude;
+            const providerLon = service.providerBranch.city.location.longitude;
+
+            distanceKm = calculateDistance(
+                clientLocation.latitude,
+                clientLocation.longitude,
+                providerLat,
+                providerLon
+            ).toFixed(2);
+        }
+
+        obj.distanceToProvider = distanceKm ? `${distanceKm} كم` : "غير متاح";
+
+        return obj;
+    });
+
+    return res.status(200).json({
+        message: "تم جلب الخدمات بنجاح",
+        subCategoryName: subCat.name,
+        totalServices: formattedServices.length,
+        data: formattedServices
+    });
+});
+
+
+
+
+// export const createBooking = asyncHandelr(async (req, res, next) => {
+//     let {
+//         serviceId,           // ID الخدمة المطلوبة
+//         appointmentDateTime, // التاريخ والوقت (ISO string)
+//         address,             // عنوان العميل
+//         latitude,            // خط العرض
+//         longitude,           // خط الطول
+//         pointsToRedeem,      // عدد النقاط اللي عايز يستبدلها (اختياري)
+//         discountCode         // كود الخصم (اختياري)
+//     } = req.body;
+
+//     // التحقق من الحقول الأساسية
+//     if (!serviceId || !appointmentDateTime || !address || !latitude || !longitude) {
+//         return next(new Error("جميع الحقول الأساسية مطلوبة: الخدمة، التاريخ والوقت، العنوان، الموقع", { cause: 400 }));
+//     }
+
+//     // تحويل التاريخ
+//     const appointment = new Date(appointmentDateTime);
+//     if (isNaN(appointment.getTime())) {
+//         return next(new Error("تاريخ أو وقت غير صالح", { cause: 400 }));
+//     }
+
+//     // التأكد من أن التاريخ في المستقبل
+//     if (appointment <= new Date()) {
+//         return next(new Error("التاريخ والوقت يجب أن يكونا في المستقبل", { cause: 400 }));
+//     }
+
+//     // جلب الخدمة
+//     const service = await ServiceModelll.findById(serviceId).populate("provider");
+//     if (!service || !service.isActive) {
+//         return next(new Error("الخدمة غير موجودة أو غير متاحة", { cause: 404 }));
+//     }
+
+//     // حساب السعر الأساسي بعد الخصم (إن وجد)
+//     let basePrice = service.price;
+//     let appliedServiceDiscount = null;
+
+//     if (service.discount && service.discount.isActive) {
+//         const now = new Date();
+//         if (now >= new Date(service.discount.startDate) && now <= new Date(service.discount.endDate)) {
+//             if (service.discount.type === "percentage") {
+//                 basePrice = service.price * (1 - service.discount.value / 100);
+//             } else {
+//                 basePrice = service.price - service.discount.value;
+//             }
+//             basePrice = Math.max(0, basePrice);
+
+//             appliedServiceDiscount = {
+//                 type: service.discount.type,
+//                 value: service.discount.value
+//             };
+//         }
+//     }
+
+//     // معالجة استبدال النقاط
+//     let pointsValue = 0;
+//     let usedPoints = 0;
+
+//     if (pointsToRedeem && pointsToRedeem > 0) {
+//         const client = await Usermodel.findById(req.user._id);
+//         if (!client) {
+//             return next(new Error("المستخدم غير موجود", { cause: 404 }));
+//         }
+
+//         if (pointsToRedeem > client.totalPoints) {
+//             return next(new Error("النقاط المتاحة غير كافية", { cause: 400 }));
+//         }
+
+//         // افتراض: كل 2 نقطة = 1 ريال (تقدر تغير النسبة)
+//         const POINTS_TO_MONEY_RATE = 2; // 2 نقاط = 1 ريال
+//         pointsValue = Math.floor(pointsToRedeem / POINTS_TO_MONEY_RATE);
+//         usedPoints = pointsToRedeem;
+
+//         // خصم قيمة النقاط من السعر
+//         basePrice = Math.max(0, basePrice - pointsValue);
+//     }
+
+//     // معالجة كود الخصم (اختياري – لو عايز نظام كوبونات منفصل في المستقبل)
+//     // حاليًا مجرد تخزين الكود
+//     if (discountCode) {
+//         discountCode = discountCode.trim().toUpperCase();
+//         // تقدر تضيف تحقق من صلاحية الكود هنا لاحقًا
+//     }
+
+//     // السعر النهائي بعد كل الخصومات
+//     const finalPrice = parseFloat(basePrice.toFixed(2));
+
+//     // إنشاء الحجز
+//     const booking = await BookingModel.create({
+//         client: req.user._id,
+//         provider: service.provider._id,
+//         service: serviceId,
+//         appointmentDateTime: appointment,
+//         location: {
+//             address: address.trim(),
+//             latitude: parseFloat(latitude),
+//             longitude: parseFloat(longitude)
+//         },
+//         pointsRedeemed: usedPoints,
+//         pointsValue,
+//         discountCode: discountCode || null,
+//         finalPrice
+//     });
+
+//     // خصم النقاط من حساب العميل (لو استخدم نقاط)
+//     if (usedPoints > 0) {
+//         await Usermodel.findByIdAndUpdate(req.user._id, {
+//             $inc: { totalPoints: -usedPoints }
+//         });
+//     }
+
+//     // بعد إنشاء الـ booking
+//     // جلب المسابقة الجارية
+//     const currentContest = await ContestModel.findOne({
+//         startDate: { $lte: new Date() },
+//         endDate: { $gte: new Date() },
+//         isActive: true
+//     });
+
+//     if (currentContest) {
+//         booking.contestEntry = true;
+//         booking.contestId = currentContest._id;
+//         await booking.save();
+
+//         // إشعار للعميل
+//         // sendNotification(req.user._id, "تم إدخالك في مسابقة الأسبوع 🎉", "ستفوز بترقية خدمة مجانية إن شاء الله!");
+//     }
+//     // Populate لإرجاع بيانات مفيدة
+//     await booking.populate([
+//         { path: "client", select: "fullName phone" },
+//         { path: "provider", select: "fullName profile" },
+//         { path: "service", select: "name price images" }
+//     ]);
+
+//     return res.status(201).json({
+//         message: "تم إنشاء الحجز بنجاح",
+//         orderNumber: booking.orderNumber,
+//         finalPrice: booking.finalPrice,
+//         data: booking
+//     });
+// });
+
+export const createBooking = asyncHandelr(async (req, res, next) => {
+    let {
+        serviceId,
+        appointmentDateTime,
+        address,
+        latitude,
+        longitude,
+        pointsToRedeem,
+        discountCode
+    } = req.body;
+
+    // التحقق من الحقول الأساسية
+    if (!serviceId || !appointmentDateTime || !address || !latitude || !longitude) {
+        return next(new Error("جميع الحقول الأساسية مطلوبة: الخدمة، التاريخ والوقت، العنوان، الموقع", { cause: 400 }));
+    }
+
+    // تحويل التاريخ
+    const appointment = new Date(appointmentDateTime);
+    if (isNaN(appointment.getTime())) {
+        return next(new Error("تاريخ أو وقت غير صالح", { cause: 400 }));
+    }
+
+    if (appointment <= new Date()) {
+        return next(new Error("التاريخ والوقت يجب أن يكونا في المستقبل", { cause: 400 }));
+    }
+
+    // جلب الخدمة
+    const service = await ServiceModelll.findById(serviceId).populate("provider");
+    if (!service || !service.isActive) {
+        return next(new Error("الخدمة غير موجودة أو غير متاحة", { cause: 404 }));
+    }
+
+    // بداية حساب السعر
+    let basePrice = service.price;
+    let appliedServiceDiscount = null;
+
+    // تطبيق خصم الخدمة (إن وجد)
+    if (service.discount && service.discount.isActive) {
+        const now = new Date();
+        if (now >= new Date(service.discount.startDate) && now <= new Date(service.discount.endDate)) {
+            if (service.discount.type === "percentage") {
+                basePrice = service.price * (1 - service.discount.value / 100);
+            } else {
+                basePrice = service.price - service.discount.value;
+            }
+            basePrice = Math.max(0, basePrice);
+
+            appliedServiceDiscount = {
+                type: service.discount.type,
+                value: service.discount.value
+            };
+        }
+    }
+
+    // تطبيق خصم النقاط
+    let pointsValue = 0;
+    let usedPoints = 0;
+
+    if (pointsToRedeem && pointsToRedeem > 0) {
+        const client = await Usermodel.findById(req.user._id);
+        if (!client) {
+            return next(new Error("المستخدم غير موجود", { cause: 404 }));
+        }
+
+        if (pointsToRedeem > client.totalPoints) {
+            return next(new Error("النقاط المتاحة غير كافية", { cause: 400 }));
+        }
+
+        const POINTS_TO_MONEY_RATE = 2;
+        pointsValue = Math.floor(pointsToRedeem / POINTS_TO_MONEY_RATE);
+        usedPoints = pointsToRedeem;
+
+        basePrice = Math.max(0, basePrice - pointsValue);
+    }
+
+    // تطبيق كوبون الخصم (من المسابقة)
+    let appliedCoupon = null;
+    let couponToUpdate = null;
+
+    if (discountCode) {
+        discountCode = discountCode.trim().toUpperCase();
+
+        const coupon = await CouponModel.findOne({
+            code: discountCode,
+            winner: req.user._id,
+            isUsed: false,
+            expiresAt: { $gt: new Date() }
+        });
+
+        if (!coupon) {
+            return next(new Error("كود الخصم غير صالح أو مستخدم أو منتهي الصلاحية", { cause: 400 }));
+        }
+
+        let couponDiscount = 0;
+        if (coupon.type === "percentage") {
+            couponDiscount = basePrice * (coupon.value / 100);
+        } else {
+            couponDiscount = coupon.value;
+        }
+
+        basePrice = Math.max(0, basePrice - couponDiscount);
+
+        appliedCoupon = {
+            code: coupon.code,
+            type: coupon.type,
+            value: coupon.value,
+            saved: parseFloat(couponDiscount.toFixed(2))
+        };
+
+        // نحفظ الكوبون للتحديث بعد إنشاء الحجز
+        couponToUpdate = coupon;
+    }
+
+    // السعر النهائي
+    const finalPrice = parseFloat(basePrice.toFixed(2));
+
+    // إنشاء الحجز (دلوقتي عندنا _id)
+    const booking = await BookingModel.create({
+        client: req.user._id,
+        provider: service.provider._id,
+        service: serviceId,
+        appointmentDateTime: appointment,
+        location: {
+            address: address.trim(),
+            latitude: parseFloat(latitude),
+            longitude: parseFloat(longitude)
+        },
+        pointsRedeemed: usedPoints,
+        pointsValue,
+        discountCode: discountCode || null,
+        finalPrice
+    });
+
+    // تحديث الكوبون بعد إنشاء الحجز (استخدام booking._id آمن الآن)
+    if (couponToUpdate) {
+        couponToUpdate.isUsed = true;
+        couponToUpdate.usedAt = new Date();
+        couponToUpdate.usedInBooking = booking._id;
+        await couponToUpdate.save();
+    }
+
+    // خصم النقاط من حساب العميل
+    if (usedPoints > 0) {
+        await Usermodel.findByIdAndUpdate(req.user._id, {
+            $inc: { totalPoints: -usedPoints }
+        });
+    }
+
+    // ميزة المسابقة
+    let contestInfo = null;
+    const currentContest = await ContestModel.findOne({
+        status: "running",
+        startDate: { $lte: new Date() },
+        endDate: { $gte: new Date() },
+        isActive: true
+    });
+
+    if (currentContest) {
+        const alreadyEntered = await BookingModel.findOne({
+            client: req.user._id,
+            contestId: currentContest._id,
+            contestEntry: true
+        });
+
+        if (!alreadyEntered) {
+            booking.contestEntry = true;
+            booking.contestId = currentContest._id;
+            await booking.save();
+
+            contestInfo = {
+                entered: true,
+                contestName: currentContest.name,
+                endDate: currentContest.endDate,
+                prizeDescription: currentContest.prizeType === "service_upgrade"
+                    ? "ترقية خدمة مجانية في الحجز القادم"
+                    : "جائزة قيمة (سيتم الإعلان عنها قريبًا)"
+            };
+        } else {
+            contestInfo = {
+                entered: false,
+                reason: "already_entered_this_week",
+                message: "لقد دخلت المسابقة بالفعل من حجز سابق هذا الأسبوع"
+            };
+        }
+    } else {
+        contestInfo = {
+            entered: false,
+            reason: "no_active_contest",
+            message: "لا توجد مسابقة مفعلة حاليًا"
+        };
+    }
+
+    // Populate
+    await booking.populate([
+        { path: "client", select: "fullName phone" },
+        { path: "provider", select: "fullName profile" },
+        { path: "service", select: "name price images" }
+    ]);
+
+    // الـ Response
+    return res.status(201).json({
+        message: "تم إنشاء الحجز بنجاح",
+        orderNumber: booking.orderNumber,
+        finalPrice: booking.finalPrice,
+        appliedCoupon,           // تفاصيل الكوبون المستخدم
+        appliedServiceDiscount,  // تفاصيل خصم الخدمة
+        pointsUsed: usedPoints > 0 ? { points: usedPoints, value: pointsValue } : null,
+        contestInfo,
+        data: booking
+    });
+});
+
+export const getClientBookings = asyncHandelr(async (req, res, next) => {
+    const { status } = req.query;
+
+    const filter = { client: req.user._id };
+
+    if (status) {
+        const validStatuses = [
+            "Pending", "Accepted", "On the way", "Started", "In progress", "Completed", "Cancelled"
+        ];
+
+        if (!validStatuses.includes(status)) {
+            return next(new Error("حالة الحجز غير صالحة", { cause: 400 }));
+        }
+
+        filter.status = status;
+    }
+
+    const bookings = await BookingModel.find(filter)
+        .sort({ createdAt: -1 })
+        .populate([
+            {
+                path: "service",
+                select: "name price images includes instructions subCategory discount",
+                populate: { path: "subCategory", select: "name" }
+            },
+            { path: "provider", select: "fullName profile phone" }
+        ]);
+
+    const now = new Date();
+
+    // جلب لغة العميل (افترض إنها موجودة في req.user.lan أو "ar" افتراضي)
+    const userLang = req.user?.lan || "ar";
+
+    // دالة تنسيق التاريخ والوقت حسب اللغة
+    const formatAppointment = (date) => {
+        const optionsDate = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+        const optionsTime = { hour: 'numeric', minute: '2-digit', hour12: true };
+
+        if (userLang === "ar") {
+            // تنسيق عربي
+            const formattedDate = date.toLocaleDateString("ar-EG", optionsDate);
+            const formattedTime = date.toLocaleTimeString("ar-EG", optionsTime)
+                .replace("ص", "صباحاً")
+                .replace("م", "مساءً");
+
+            return {
+                full: `${formattedDate} - ${formattedTime}`,
+                date: formattedDate,
+                time: formattedTime,
+                day: date.toLocaleDateString("ar-EG", { weekday: 'long' })
+            };
+        } else {
+            // تنسيق إنجليزي
+            const formattedDate = date.toLocaleDateString("en-US", optionsDate);
+            const formattedTime = date.toLocaleTimeString("en-US", optionsTime);
+
+            return {
+                full: `${formattedDate} - ${formattedTime}`,
+                date: formattedDate,
+                time: formattedTime.toUpperCase(), // PM/AM كابيتال
+                day: date.toLocaleDateString("en-US", { weekday: 'long' })
+            };
+        }
+    };
+
+    const formattedBookings = bookings.map(booking => {
+        const obj = booking.toObject();
+
+        // تنسيق التاريخ والوقت
+        obj.formattedAppointment = formatAppointment(new Date(booking.appointmentDateTime));
+
+        // حساب السعر النهائي
+        let currentPrice = booking.service.price;
+        let appliedServiceDiscount = null;
+
+        if (booking.service.discount && booking.service.discount.isActive) {
+            const start = new Date(booking.service.discount.startDate);
+            const end = new Date(booking.service.discount.endDate);
+
+            if (now >= start && now <= end) {
+                if (booking.service.discount.type === "percentage") {
+                    currentPrice = currentPrice * (1 - booking.service.discount.value / 100);
+                } else {
+                    currentPrice = currentPrice - booking.service.discount.value;
+                }
+                currentPrice = Math.max(0, currentPrice);
+
+                appliedServiceDiscount = {
+                    type: booking.service.discount.type,
+                    value: booking.service.discount.value,
+                    discountedAmount: parseFloat((booking.service.price - currentPrice).toFixed(2))
+                };
+            }
+        }
+
+        // خصم النقاط
+        const pointsDiscount = booking.pointsValue || 0;
+        currentPrice = Math.max(0, currentPrice - pointsDiscount);
+
+        obj.finalPrice = parseFloat(currentPrice.toFixed(2));
+        obj.originalPrice = booking.service.price;
+        obj.appliedDiscount = appliedServiceDiscount;
+
+        if (booking.pointsRedeemed > 0) {
+            obj.pointsUsed = {
+                points: booking.pointsRedeemed,
+                valueInMoney: booking.pointsValue
+            };
+        }
+
+        // اسم القسم الفرعي
+        obj.subCategoryName = booking.service?.subCategory?.name || null;
+
+        return obj;
+    });
+
+    return res.status(200).json({
+        message: "تم جلب حجوزاتك بنجاح",
+        totalBookings: formattedBookings.length,
+        currentFilter: status || "الكل",
+        data: formattedBookings
+    });
+});
+
+
+
+
+export const cancelBooking = asyncHandelr(async (req, res, next) => {
+    const { bookingId } = req.params; // ID الحجز من الـ URL: /api/bookings/:bookingId/cancel
+
+    // جلب الحجز وتأكد إنه تابع للعميل الحالي
+    const booking = await BookingModel.findOne({
+        _id: bookingId,
+        client: req.user._id
+    }).populate("service");
+
+    if (!booking) {
+        return next(new Error("الحجز غير موجود أو غير تابع لك", { cause: 404 }));
+    }
+
+    // التأكد من أن الحجز في حالة يسمح بإلغائها (مثلاً Pending أو Accepted)
+    const cancellableStatuses = ["Pending", "Accepted"];
+    if (!cancellableStatuses.includes(booking.status)) {
+        return next(new Error(`لا يمكن إلغاء الحجز في الحالة الحالية: ${booking.status}`, { cause: 400 }));
+    }
+
+    // إلغاء الدخول في المسابقة لو كان دخل
+    if (booking.contestEntry && booking.contestId) {
+        booking.contestEntry = false;
+        booking.contestId = null;
+        await booking.save();
+
+        // اختياري: تسجيل في log أو إشعار إداري
+        console.log(`تم إزالة العميل ${req.user._id} من المسابقة بسبب إلغاء الحجز ${bookingId}`);
+    }
+
+    // تحديث حالة الحجز إلى Cancelled
+    booking.status = "Cancelled";
+    await booking.save();
+
+    // اختياري: إرجاع نقاط لو كان استخدم نقاط (سياسة الإلغاء)
+    if (booking.pointsRedeemed > 0) {
+        await Usermodel.findByIdAndUpdate(req.user._id, {
+            $inc: { totalPoints: booking.pointsRedeemed } // إرجاع النقاط كاملة
+        });
+
+        // إشعار
+        // sendNotification(req.user._id, "تم إلغاء الحجز", "تم إرجاع نقاطك بالكامل");
+    }
+
+    // Populate لإرجاع بيانات واضحة
+    await booking.populate([
+        { path: "client", select: "fullName phone" },
+        { path: "provider", select: "fullName" },
+        { path: "service", select: "name" }
+    ]);
+
+    return res.status(200).json({
+        message: "تم إلغاء الحجز بنجاح",
+        orderNumber: booking.orderNumber,
+        cancelledAt: new Date(),
+        pointsReturned: booking.pointsRedeemed > 0 ? booking.pointsRedeemed : 0,
+        data: booking
+    });
+});
+
+// في server.js أو ملف منفصل
+import cron from "node-cron";
+import { CouponModel } from "../../../DB/models/couponSchemaaaa.js";
+
+cron.schedule("* * * * *", async () => {
+    console.log("جاري فحص المسابقات...");
+
+    const now = new Date();
+
+    // 1. تحديث حالة المسابقات (upcoming → running)
+    await ContestModel.updateMany(
+        {
+            status: "upcoming",
+            startDate: { $lte: now },
+            isActive: true
+        },
+        { status: "running" }
+    );
+
+    // 2. إنهاء المسابقات واختيار الفائزين
+    const finishedContests = await ContestModel.find({
+        status: "running",
+        endDate: { $lt: now },
+        isActive: true
+    });
+
+    for (const contest of finishedContests) {
+        // جلب المشاركين (حجوزات مكتملة)
+        const entries = await BookingModel.find({
+            contestId: contest._id,
+            contestEntry: true,
+            status: "Completed" // أو "Paid" حسب نظامك
+        }).distinct("client");
+
+        if (entries.length === 0) {
+            contest.status = "finished";
+            await contest.save();
+            continue;
+        }
+
+        // اختيار الفائزين عشوائيًا
+        const winners = [];
+        const pool = [...entries];
+        for (let i = 0; i < contest.winnersCount && pool.length > 0; i++) {
+            const rand = Math.floor(Math.random() * pool.length);
+            winners.push(pool.splice(rand, 1)[0]);
+        }
+
+        contest.winners = winners;
+        contest.status = "finished";
+        await contest.save();
+
+        // توليد كوبونات خصم 25% للفائزين
+        for (const winnerId of winners) {
+            const couponCode = "WIN" + nanoid(8).toUpperCase();
+
+            await CouponModel.create({
+                code: couponCode,
+                type: "percentage",
+                value: contest.prizeValue, // 25
+                applicableTo: "all_services",
+                createdByContest: contest._id,
+                winner: winnerId,
+                expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) // 30 يوم
+            });
+
+            // إشعار للفائز (في التطبيق + واتساب لو عايز)
+            // sendNotification(winnerId, "🎉 مبروك الفوز في المسابقة!", 
+            //     `كود خصمك: **${couponCode}**\nخصم 25% على حجزك القادم!\nصلاحية 30 يوم`);
+        }
+    }
+});
+
+
+
+
+
+export const createReview = asyncHandelr(async (req, res, next) => {
+    let {
+        bookingId,      // ← ID الحجز (إجباري الآن)
+        rating,         // التقييم من 1 إلى 5
+        comment         // التعليق (اختياري)
+    } = req.body;
+
+    // التحقق من الحقول الأساسية
+    if (!bookingId || !rating) {
+        return next(new Error("الحجز والتقييم مطلوبين", { cause: 400 }));
+    }
+
+    rating = parseInt(rating);
+    if (isNaN(rating) || rating < 1 || rating > 5) {
+        return next(new Error("التقييم يجب أن يكون رقمًا من 1 إلى 5", { cause: 400 }));
+    }
+
+    if (comment) comment = comment.trim();
+
+    // جلب الحجز مع التأكد من أنه تابع للعميل ومكتمل
+    const booking = await BookingModel.findOne({
+        _id: bookingId,
+        client: req.user._id
+    }).populate({
+        path: "service",
+        populate: { path: "provider" }
+    });
+
+    if (!booking) {
+        return next(new Error("الحجز غير موجود أو غير تابع لك", { cause: 404 }));
+    }
+
+    if (booking.status !== "Completed") {
+        return next(new Error("لا يمكن تقييم الخدمة إلا بعد إكمال الحجز", { cause: 400 }));
+    }
+
+    const service = booking.service;
+
+    // منع التقييم المكرر لنفس الخدمة
+    const existingReview = await ReviewModel.findOne({
+        service: service._id,
+        reviewer: req.user._id
+    });
+    if (existingReview) {
+        return next(new Error("لقد قيّمت هذه الخدمة من قبل", { cause: 400 }));
+    }
+
+    // رفع الصور قبل الخدمة
+    let beforeImages = [];
+    if (req.files?.before && req.files.before.length > 0) {
+        for (const file of req.files.before) {
+            const uploaded = await cloud.uploader.upload(file.path, {
+                folder: "reviews/before"
+            });
+            beforeImages.push({
+                secure_url: uploaded.secure_url,
+                public_id: uploaded.public_id
+            });
+        }
+    }
+
+    // رفع الصور بعد الخدمة
+    let afterImages = [];
+    if (req.files?.after && req.files.after.length > 0) {
+        for (const file of req.files.after) {
+            const uploaded = await cloud.uploader.upload(file.path, {
+                folder: "reviews/after"
+            });
+            afterImages.push({
+                secure_url: uploaded.secure_url,
+                public_id: uploaded.public_id
+            });
+        }
+    }
+
+    // إنشاء التقييم مع تخزين bookingId
+    const review = await ReviewModel.create({
+        service: service._id,
+        provider: service.provider._id,
+        reviewer: req.user._id,
+        booking: bookingId,                 // ← التخزين الجديد
+        rating,
+        comment: comment || "",
+        beforeImages,
+        afterImages
+    });
+
+    await review.populate([
+        { path: "reviewer", select: "fullName profile" },
+        { path: "service", select: "name" },
+        { path: "provider", select: "fullName" },
+        { path: "booking", select: "orderNumber appointmentDateTime" } // اختياري: إرجاع رقم الحجز والموعد
+    ]);
+
+    return res.status(201).json({
+        message: "تم إضافة تقييمك بنجاح",
+        data: review
+    });
+});
+
+
+
+export const getClientReviews = asyncHandelr(async (req, res, next) => {
+    const { service, booking, provider } = req.query;
+
+    const filter = { reviewer: req.user._id };
+
+    if (service) filter.service = service;
+    if (booking) filter.booking = booking;
+    if (provider) filter.provider = provider;
+
+    const reviews = await ReviewModel.find(filter)
+        .sort({ createdAt: -1 })
+        .populate([
+            {
+                path: "service",
+                select: "name price images includes instructions discount subCategory",
+                populate: { path: "subCategory", select: "name" }
+            },
+            {
+                path: "provider",
+                select: "fullName profile phone"
+            },
+            {
+                path: "booking",
+                select: "orderNumber appointmentDateTime pointsRedeemed pointsValue status"
+            }
+        ]);
+
+    const now = new Date();
+
+    const formattedReviews = reviews.map(review => {
+        const obj = review.toObject();
+
+        // 1. السعر الأصلي للخدمة
+        let currentPrice = review.service.price;
+
+        // 2. تطبيق خصم الخدمة (إن وجد ومفعل حاليًا)
+        let appliedServiceDiscount = null;
+
+        if (review.service.discount && review.service.discount.isActive) {
+            const start = new Date(review.service.discount.startDate);
+            const end = new Date(review.service.discount.endDate);
+
+            if (now >= start && now <= end) {
+                if (review.service.discount.type === "percentage") {
+                    currentPrice = currentPrice * (1 - review.service.discount.value / 100);
+                } else if (review.service.discount.type === "fixed") {
+                    currentPrice = currentPrice - review.service.discount.value;
+                }
+
+                currentPrice = Math.max(0, currentPrice);
+
+                appliedServiceDiscount = {
+                    type: review.service.discount.type,
+                    value: review.service.discount.value,
+                    discountedAmount: parseFloat((review.service.price - currentPrice).toFixed(2))
+                };
+            }
+        }
+
+        // 3. تطبيق خصم النقاط (من الحجز)
+        const pointsDiscount = review.booking?.pointsValue || 0;
+        currentPrice = Math.max(0, currentPrice - pointsDiscount);
+
+        // 4. السعر النهائي الفعلي (محسوب ديناميكيًا)
+        obj.calculatedFinalPrice = parseFloat(currentPrice.toFixed(2)); // ← ده الصحيح دائمًا
+
+        // 5. مقارنة مع السعر المخزن في الحجز (للتوضيح)
+        obj.storedFinalPrice = review.booking?.finalPrice || null;
+
+        obj.originalPrice = review.service.price;
+        obj.appliedServiceDiscount = appliedServiceDiscount;
+
+        if (review.booking?.pointsRedeemed > 0) {
+            obj.pointsUsed = {
+                points: review.booking.pointsRedeemed,
+                valueInMoney: review.booking.pointsValue
+            };
+        }
+
+        // اسم القسم الفرعي
+        obj.subCategoryName = review.service?.subCategory?.name || null;
+
+        // تنسيق تاريخ التقييم
+        obj.formattedCreatedAt = new Date(review.createdAt).toLocaleDateString("ar-EG", {
+            weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+        });
+
+        return obj;
+    });
+
+    return res.status(200).json({
+        message: "تم جلب تقييماتك بنجاح",
+        totalReviews: formattedReviews.length,
+        filtersApplied: { service, booking, provider },
+        data: formattedReviews
+    });
+});
+
+
+export const getSubCategoriesWithDiscount = asyncHandelr(async (req, res, next) => {
+    // جلب الخدمات النشطة اللي ليها خصم مفعل حاليًا (بناءً على التاريخ)
+    const now = new Date();
+
+    const servicesWithDiscount = await ServiceModelll.find({
+        isActive: true,
+        discount: { $exists: true, $ne: null },
+        "discount.isActive": true,
+        "discount.startDate": { $lte: now },
+        "discount.endDate": { $gte: now }
+    })
+    .select("subCategory discount averageRating ratingsCount")
+    .populate({
+        path: "subCategory",
+        select: "name description image" // جلب تفاصيل القسم الفرعي
+    });
+
+    if (servicesWithDiscount.length === 0) {
+        return res.status(200).json({
+            message: "لا توجد أقسام فرعية بخصومات مفعلة حاليًا",
+            data: []
+        });
+    }
+
+    // تجميع حسب القسم الفرعي (لو فيه خدمات متعددة لنفس القسم، نأخذ متوسط التقييم والخصومات)
+    const groupedBySubCategory = {};
+
+    servicesWithDiscount.forEach(service => {
+        const subId = service.subCategory._id.toString();
+
+        if (!groupedBySubCategory[subId]) {
+            groupedBySubCategory[subId] = {
+                subCategory: {
+                    _id: service.subCategory._id,
+                    name: service.subCategory.name,
+                    description: service.subCategory.description,
+                    image: service.subCategory.image
+                },
+                averageRating: service.averageRating || 0,
+                ratingsCount: service.ratingsCount || 0,
+                discounts: [] // قائمة الخصومات
+            };
+        }
+
+        // حساب نسبة الخصم كـ % (حتى لو fixed، نحسبها نسبة من السعر)
+        let discountPercentage = 0;
+        if (service.discount.type === "percentage") {
+            discountPercentage = service.discount.value;
+        } else if (service.discount.type === "fixed") {
+            discountPercentage = (service.discount.value / service.price) * 100;
+        }
+
+        groupedBySubCategory[subId].discounts.push({
+            type: service.discount.type,
+            value: service.discount.value,
+            percentage: parseFloat(discountPercentage.toFixed(2)),
+            startDate: service.discount.startDate,
+            endDate: service.discount.endDate
+        });
+
+        // تحديث متوسط التقييم (لو عايز متوسط لكل الخدمات في القسم)
+        groupedBySubCategory[subId].averageRating = ((groupedBySubCategory[subId].averageRating * groupedBySubCategory[subId].ratingsCount) + service.averageRating) / (groupedBySubCategory[subId].ratingsCount + 1);
+        groupedBySubCategory[subId].ratingsCount += service.ratingsCount || 1;
+    });
+
+    // تحويل إلى مصفوفة
+    const result = Object.values(groupedBySubCategory).map(group => {
+        // متوسط نسبة الخصم للقسم (لو عايز)
+        const avgDiscountPercentage = group.discounts.reduce((sum, disc) => sum + disc.percentage, 0) / group.discounts.length;
+
+        return {
+            ...group,
+            averageDiscountPercentage: parseFloat(avgDiscountPercentage.toFixed(2))
+        };
+    });
+
+    return res.status(200).json({
+        message: "تم جلب الأقسام الفرعية بخصومات مفعلة بنجاح",
+        totalSubCategories: result.length,
+        data: result
+    });
+});
+
+
+
+export const createContest = asyncHandelr(async (req, res, next) => {
+    let {
+        name = "مسابقة اختبار فورية",
+        startDate = new Date(), // تبدأ دلوقتي
+        endDate = new Date(Date.now() + 2 * 60 * 1000), // تنتهي بعد دقيقتين
+        prizeType = "discount_percentage",
+        prizeValue = 25,
+        targetServiceUpgrade,
+        winnersCount = 1
+    } = req.body;
+
+    // لو بعت تواريخ يدوي، استخدمها
+    if (req.body.startDate) startDate = new Date(req.body.startDate);
+    if (req.body.endDate) endDate = new Date(req.body.endDate);
+
+    // تحويل التواريخ لكائنات Date صحيحة
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    // التحقق من الحقول الأساسية
+    if (!name || !prizeType) {
+        return next(new Error("اسم المسابقة ونوع الجائزة مطلوبين", { cause: 400 }));
+    }
+
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+        return next(new Error("تاريخ البداية أو النهاية غير صالح", { cause: 400 }));
+    }
+
+    if (start >= end) {
+        return next(new Error("تاريخ البداية يجب أن يكون قبل تاريخ النهاية", { cause: 400 }));
+    }
+
+    // التحقق حسب نوع الجائزة
+    if (["discount_percentage", "discount_fixed", "cashback"].includes(prizeType)) {
+        if (!prizeValue || prizeValue <= 0) {
+            return next(new Error(`يجب تحديد قيمة الجائزة (prizeValue) أكبر من صفر لنوع ${prizeType}`, { cause: 400 }));
+        }
+    }
+
+    if (prizeType === "service_upgrade") {
+        if (!targetServiceUpgrade) {
+            return next(new Error("يجب تحديد الخدمة المرقاة (targetServiceUpgrade) لجائزة الترقية", { cause: 400 }));
+        }
+
+        const targetService = await ServiceModelll.findById(targetServiceUpgrade);
+        if (!targetService) {
+            return next(new Error("الخدمة المرقاة غير موجودة", { cause: 404 }));
+        }
+    }
+
+    const contest = await ContestModel.create({
+        name,
+        startDate: start,
+        endDate: end,
+        prizeType,
+        prizeValue: prizeValue || null,
+        targetServiceUpgrade: prizeType === "service_upgrade" ? targetServiceUpgrade : null,
+        winnersCount,
+        status: "upcoming",
+        isActive: true
+    });
+
+    return res.status(201).json({
+        message: "تم إنشاء المسابقة بنجاح",
+        data: contest
+    });
+});
+
+
+
+export const getAllContests = asyncHandelr(async (req, res, next) => {
+    const { status, page = 1, limit = 10 } = req.query;
+
+    const filter = {};
+    if (status) filter.status = status;
+
+    const pageNum = parseInt(page);
+    const limitNum = parseInt(limit);
+    const skip = (pageNum - 1) * limitNum;
+
+    const contests = await ContestModel.find(filter)
+        .sort({ startDate: -1 })
+        .skip(skip)
+        .limit(limitNum);
+
+    const total = await ContestModel.countDocuments(filter);
+
+    return res.status(200).json({
+        message: "تم جلب المسابقات بنجاح",
+        pagination: {
+            currentPage: pageNum,
+            totalPages: Math.ceil(total / limitNum),
+            totalItems: total
+        },
+        data: contests
+    });
+});
+
+
